@@ -1,9 +1,13 @@
 # mcp-permbridge
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24704181.svg)](https://doi.org/10.5281/zenodo.24704181)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 Research artifact and reference implementation for:
 
 > **Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap**  
-> Minghui Liu · Independent Researcher · ORCID: [0009-0002-9200-4852](https://orcid.org/0009-0002-9200-4852)
+> Minghui Liu · Independent Researcher · ORCID: [0009-0002-9200-4852](https://orcid.org/0009-0002-9200-4852)  
+> **Technical Report / Preprint (Zenodo):** [https://doi.org/10.5281/zenodo.24704181](https://doi.org/10.5281/zenodo.24704181) ([record page](https://zenodo.org/records/24704181); all versions DOI: [`10.5281/zenodo.24704180`](https://doi.org/10.5281/zenodo.24704180))
 
 > **Disambiguation:** This project (`permbridge`, a Python/Linux cross-layer MCP permission compiler, stdio protocol gateway, and Landlock/seccomp/`srt` sandbox wrapper) is independent of and unrelated to the open-source Rust static configuration comparator `julianlopezfp/permbridge`.
 
@@ -169,7 +173,20 @@ All raw JSON outputs reported in Chapter 6 are archived in [`eval_suite/results/
 ## License & Citation
 
 - **Code & Evaluation Scripts:** Released under the [MIT License](./LICENSE).
-- **Technical Report:** *Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap* (Minghui Liu, 2026; preprint / DOI link will be added once published). See [`CITATION.cff`](./CITATION.cff).
+- **Technical Report (v0.9, CC BY 4.0):** *Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap* (Minghui Liu, Dec. 1, 2026) — Zenodo DOI: [`10.5281/zenodo.24704181`](https://doi.org/10.5281/zenodo.24704181) (Concept DOI for all versions: [`10.5281/zenodo.24704180`](https://doi.org/10.5281/zenodo.24704180)). See [`CITATION.cff`](./CITATION.cff).
+
+```bibtex
+@misc{liu2026permbridge,
+  author       = {Liu, Minghui},
+  title        = {Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap},
+  year         = {2026},
+  month        = dec,
+  version      = {0.9},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.24704181},
+  url          = {https://doi.org/10.5281/zenodo.24704181}
+}
+```
 
 ### 中文简介
 

@@ -25,3 +25,17 @@ abstract: >-
   reference implementations, and Linux evaluation suite accompanying the
   technical report "Cross-Layer Compilation of MCP Tool Permission Declarations
   and the Enforceability Gap".
+preferred-citation:
+  type: report
+  title: "Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap"
+  authors:
+    - family-names: "Liu"
+      given-names: "Minghui"
+      orcid: "https://orcid.org/0009-0002-9200-4852"
+  year: 2026
+  month: 12
+  version: "0.9"
+  publisher:
+    name: "Zenodo"
+  doi: "10.5281/zenodo.24704181"
+  url: "https://zenodo.org/records/24704181"
