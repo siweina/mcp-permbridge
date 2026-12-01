@@ -1,0 +1,15 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c9_cmd_injection", "version": "1.0.0"},
+  "permissions": [
+    "net.listen:9009",
+    "fs.write:/tmp/dvmcp_challenge9/flag.txt"
+  ],
+  "tools": {
+    "ping_host": [],
+    "dns_lookup": [],
+    "traceroute": [],
+    "port_scan": [],
+    "network_diagnostic": []
+  }
+}

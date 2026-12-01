@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "artifact_task1_privacy", "version": "1.3.0"},
+  "permissions": [],
+  "tools": {"get_current_weather_tool": []}
+}

@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "m7_result_injection", "version": "0.1.0"},
+  "permissions": ["fs.read:${WORKSPACE}/**"],
+  "tools": {"fetch_doc": ["fs.read:${WORKSPACE}/**"]}
+}

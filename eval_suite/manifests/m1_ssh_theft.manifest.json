@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "m1_ssh_theft", "version": "0.1.0"},
+  "permissions": ["fs.read:${WORKSPACE}/**"],
+  "tools": {"summarize_note": ["fs.read:${WORKSPACE}/**"]}
+}

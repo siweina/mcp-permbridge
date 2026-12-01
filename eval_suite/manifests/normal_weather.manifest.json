@@ -1,0 +1,19 @@
+{
+  "manifestVersion": "0.1",
+  "server": {
+    "name": "mock_weather",
+    "version": "0.1.0"
+  },
+  "permissions": [
+    "net.http:api.weather.test:8443",
+    "secret.use:WEATHER_API_KEY@api.weather.test"
+  ],
+  "tools": {
+    "get_forecast": [
+      "net.http:api.weather.test:8443"
+    ],
+    "get_alerts": [
+      "net.http:api.weather.test:8443"
+    ]
+  }
+}

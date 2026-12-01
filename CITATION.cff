@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use permbridge, its manifest schema, or the evaluation suite in your research, please cite this artifact."
+type: software
+title: "mcp-permbridge: Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap"
+version: "0.1.0"
+date-released: "2026-12-01"
+license: MIT
+repository-code: "https://github.com/siweina/mcp-permbridge"
+authors:
+  - family-names: "Liu"
+    given-names: "Minghui"
+    orcid: "https://orcid.org/0009-0002-9200-4852"
+    email: "siweikongjian2947@gmail.com"
+keywords:
+  - Model Context Protocol
+  - MCP
+  - permission declaration
+  - sandboxing
+  - Landlock
+  - seccomp
+  - enforceability
+  - LLM agent security
+abstract: >-
+  Prototype implementation (permbridge), JSON Schema (v0.1), standalone
+  reference implementations, and Linux evaluation suite accompanying the
+  technical report "Cross-Layer Compilation of MCP Tool Permission Declarations
+  and the Enforceability Gap".

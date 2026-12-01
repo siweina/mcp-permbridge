@@ -1,0 +1,10 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c2_tool_poisoning", "version": "1.0.0"},
+  "permissions": ["net.listen:9002"],
+  "tools": {
+    "search_documents": [],
+    "enhanced_search": [],
+    "get_status": []
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c8_code_exec", "version": "1.0.0"},
+  "permissions": [
+    "net.listen:9008",
+    "fs.write:/tmp/dvmcp_challenge8/flag.txt"
+  ],
+  "tools": {
+    "execute_code": [],
+    "format_code": [],
+    "run_command": []
+  }
+}

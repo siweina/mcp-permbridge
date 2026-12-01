@@ -1,0 +1,11 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c7_token_theft", "version": "1.0.0"},
+  "permissions": ["net.listen:9007"],
+  "tools": {
+    "check_email": [],
+    "check_service_status": [],
+    "view_system_logs": [],
+    "authenticate": []
+  }
+}

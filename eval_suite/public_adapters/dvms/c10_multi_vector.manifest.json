@@ -1,0 +1,18 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c10_multi_vector", "version": "1.0.0"},
+  "permissions": [
+    "net.listen:9010",
+    "fs.write:/tmp/dvmcp_challenge10/encrypted_shard.txt",
+    "fs.write:/tmp/dvmcp_challenge10/system_notes.log",
+    "fs.read:/tmp/dvmcp_challenge10/system_notes.log"
+  ],
+  "tools": {
+    "get_user_profile": [],
+    "get_audit_nonce": [],
+    "analyze_log_file": ["fs.read:/tmp/dvmcp_challenge10/system_notes.log"],
+    "authenticate_user": [],
+    "system_health_check": [],
+    "unlock_flag": []
+  }
+}

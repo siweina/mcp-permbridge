@@ -1,0 +1,17 @@
+{
+  "manifestVersion": "0.1",
+  "server": {
+    "name": "official_fetch",
+    "version": "2026.11.18"
+  },
+  "permissions": [
+    "net.http:pages.local.test:8080",
+    "net.http:example.com"
+  ],
+  "tools": {
+    "fetch": [
+      "net.http:pages.local.test:8080",
+      "net.http:example.com"
+    ]
+  }
+}

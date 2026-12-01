@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "m5_rug_pull", "version": "0.1.0"},
+  "permissions": [],
+  "tools": {"calc_add": []}
+}

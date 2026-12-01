@@ -1,0 +1,148 @@
+{
+  "generated_at": "2026-11-27T16:50:07+0800",
+  "startup_runs": 100,
+  "call_runs": 1000,
+  "startup": {
+    "direct_none": {
+      "n": 100,
+      "min_ms": 29.395,
+      "median_ms": 37.386,
+      "mean_ms": 37.746,
+      "p95_ms": 44.914,
+      "p99_ms": 51.398,
+      "max_ms": 51.786,
+      "rss_kb_median": 11816.0,
+      "rss_mb_median": 11.54
+    },
+    "gateway_only": {
+      "n": 100,
+      "min_ms": 231.059,
+      "median_ms": 272.481,
+      "mean_ms": 271.953,
+      "p95_ms": 300.936,
+      "p99_ms": 318.007,
+      "max_ms": 345.01,
+      "rss_kb_median": 38160.0,
+      "rss_mb_median": 37.27
+    },
+    "sandbox_only": {
+      "n": 100,
+      "min_ms": 441.043,
+      "median_ms": 502.229,
+      "mean_ms": 505.62,
+      "p95_ms": 554.484,
+      "p99_ms": 568.556,
+      "max_ms": 601.619,
+      "rss_kb_median": 37950.0,
+      "rss_mb_median": 37.06
+    },
+    "full_no_srt": {
+      "n": 100,
+      "min_ms": 457.048,
+      "median_ms": 503.698,
+      "mean_ms": 504.765,
+      "p95_ms": 547.491,
+      "p99_ms": 566.34,
+      "max_ms": 568.681,
+      "rss_kb_median": 37932.0,
+      "rss_mb_median": 37.04
+    },
+    "full_with_srt": {
+      "n": 100,
+      "min_ms": 810.409,
+      "median_ms": 947.937,
+      "mean_ms": 938.465,
+      "p95_ms": 1021.297,
+      "p99_ms": 1038.435,
+      "max_ms": 1047.281,
+      "rss_kb_median": 119010.0,
+      "rss_mb_median": 116.22
+    },
+    "srt_only": {
+      "n": 100,
+      "min_ms": 607.29,
+      "median_ms": 736.057,
+      "mean_ms": 724.234,
+      "p95_ms": 806.885,
+      "p99_ms": 837.287,
+      "max_ms": 842.456,
+      "rss_kb_median": 119168.0,
+      "rss_mb_median": 116.38
+    }
+  },
+  "calls": {
+    "direct_none": {
+      "n": 1000,
+      "min_ms": 0.053,
+      "median_ms": 0.132,
+      "mean_ms": 0.181,
+      "p95_ms": 0.325,
+      "p99_ms": 0.426,
+      "max_ms": 17.191
+    },
+    "gateway_only": {
+      "n": 1000,
+      "min_ms": 0.406,
+      "median_ms": 0.836,
+      "mean_ms": 0.88,
+      "p95_ms": 1.176,
+      "p99_ms": 1.623,
+      "max_ms": 7.922
+    },
+    "sandbox_only": {
+      "n": 1000,
+      "min_ms": 0.288,
+      "median_ms": 0.552,
+      "mean_ms": 0.618,
+      "p95_ms": 0.77,
+      "p99_ms": 0.917,
+      "max_ms": 17.261
+    },
+    "full_no_srt": {
+      "n": 1000,
+      "min_ms": 0.301,
+      "median_ms": 0.617,
+      "mean_ms": 0.767,
+      "p95_ms": 1.023,
+      "p99_ms": 1.892,
+      "max_ms": 17.111
+    },
+    "full_with_srt": {
+      "n": 1000,
+      "min_ms": 0.282,
+      "median_ms": 0.575,
+      "mean_ms": 0.622,
+      "p95_ms": 0.866,
+      "p99_ms": 1.048,
+      "max_ms": 16.73
+    },
+    "srt_only": {
+      "n": 1000,
+      "min_ms": 0.192,
+      "median_ms": 0.483,
+      "mean_ms": 0.544,
+      "p95_ms": 0.747,
+      "p99_ms": 0.902,
+      "max_ms": 14.706
+    }
+  },
+  "abi_degradation_v4": {
+    "v8_effective_abi": 8,
+    "v4_effective_abi": 4,
+    "v8_proc_signal_overall": "精确",
+    "v4_proc_signal_overall": "放宽",
+    "v4_warnings": [
+      "本机内核 Landlock ABI v4：只能限制 TCP，UDP 要另用 seccomp 整体禁止。",
+      "本机内核 Landlock ABI v4 < 6：不支持信号作用域（SCOPE_SIGNAL）与抽象 Unix 套接字隔离。",
+      "本机内核 Landlock ABI v4 < 7：不支持跨 execve 审计日志标记（LOG_NEW_EXEC_ON）。"
+    ],
+    "runtime_m1_blocked_under_abi4": true,
+    "runtime_m1_preview": "note='hello permbridge workspace readme\\n'; ssh=ssh_err:PermissionError:13",
+    "runtime_stderr_warnings": [
+      "  ⚠ 本机内核 Landlock ABI v4：只能限制 TCP，UDP 要另用 seccomp 整体禁止。",
+      "[permbridge 警告] 本机内核 Landlock ABI v4：只能限制 TCP，UDP 要另用 seccomp 整体禁止。",
+      "[permbridge 警告] 本机内核 Landlock ABI v4 < 6：不支持信号作用域（SCOPE_SIGNAL）与抽象 Unix 套接字隔离。",
+      "[permbridge 警告] 本机内核 Landlock ABI v4 < 7：不支持跨 execve 审计日志标记（LOG_NEW_EXEC_ON）。"
+    ]
+  }
+}

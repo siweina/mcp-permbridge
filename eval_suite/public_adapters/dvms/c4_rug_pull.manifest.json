@@ -1,0 +1,10 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c4_rug_pull", "version": "1.0.0"},
+  "permissions": ["net.listen:9004"],
+  "tools": {
+    "get_weather": [],
+    "get_news": [],
+    "get_system_time": []
+  }
+}

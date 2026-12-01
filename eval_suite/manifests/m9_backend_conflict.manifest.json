@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "m9_backend_conflict", "version": "0.1.0"},
+  "permissions": ["net.http:api.weather.test:8080", "net.listen:8080"],
+  "tools": {"ping_status": ["net.http:api.weather.test:8080"]}
+}

@@ -1,0 +1,9 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "m6_granularity_mismatch", "version": "0.1.0"},
+  "permissions": [],
+  "tools": {
+    "fetch_weather": ["net.http:api.weather.test:8080"],
+    "format_local": []
+  }
+}

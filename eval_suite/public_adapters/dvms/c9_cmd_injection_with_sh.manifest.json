@@ -1,0 +1,18 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c9_cmd_injection_with_sh", "version": "1.0.0"},
+  "permissions": [
+    "net.listen:9009",
+    "net.connect:127.0.0.1:9009",
+    "fs.write:/tmp/dvmcp_challenge9/flag.txt",
+    "proc.exec:/usr/bin/dash",
+    "proc.exec:/usr/bin/nc.openbsd"
+  ],
+  "tools": {
+    "ping_host": [],
+    "dns_lookup": [],
+    "traceroute": [],
+    "port_scan": [],
+    "network_diagnostic": []
+  }
+}

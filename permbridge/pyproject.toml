@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-permbridge"
+version = "0.1.0"
+description = "MCP tool permission manifest compiler, stdio protocol gateway, and Landlock/seccomp/srt sandbox runner"
+readme = "../README.md"
+license = { file = "../LICENSE" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Minghui Liu", email = "siweikongjian2947@gmail.com" },
+]
+keywords = ["mcp", "security", "sandbox", "landlock", "seccomp", "permissions"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+
+[project.scripts]
+permbridge = "permbridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["permbridge*"]
+
+[tool.setuptools.package-data]
+permbridge = ["pb_srt_runner.mjs"]

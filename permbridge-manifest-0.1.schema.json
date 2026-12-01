@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/permbridge/manifest-0.1.schema.json",
+  "title": "permbridge MCP 工具权限清单 v0.1",
+  "description": "随 MCP 服务器分发的权限申请。清单只是\"申请\"，用户审批后才成为授权。原子的写法和包含关系见《权限范围写法规则_v0.1.md》。正则只做格式初检，范围的完整校验（绝对路径、端口区间、通配位置等）由解析器完成。",
+  "type": "object",
+  "required": [
+    "manifestVersion",
+    "server",
+    "permissions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "manifestVersion": {
+      "const": "0.1"
+    },
+    "server": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+          "description": "服务器标识，与客户端配置里的服务器名一致"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "服务器版本号；版本变了就触发 4.5 节的版本比较"
+        },
+        "package": {
+          "type": "string",
+          "description": "可选：包来源，如 npm:@acme/weather-mcp、pypi:weather-mcp"
+        },
+        "integrity": {
+          "type": "string",
+          "pattern": "^sha256-[A-Za-z0-9+/=]{43,44}$",
+          "description": "可选：包内容的 SHA-256 摘要（Base64），用于发现同版本号下包内容被替换"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "permissions": {
+      "$ref": "#/$defs/atomList",
+      "description": "服务器级权限：不管调用哪个工具都需要"
+    },
+    "tools": {
+      "type": "object",
+      "description": "工具级权限：键名必须与 tools/list 返回的工具名一致；工具有效权限 = 服务器级 ∪ 该工具的工具级",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_\\-.]{1,128}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/atomList"
+      }
+    }
+  },
+  "$defs": {
+    "atom": {
+      "type": "string",
+      "pattern": "^(?:fs\\.(?:read|write|delete):\\S+|net\\.(?:http|connect|listen):\\S+|proc\\.exec:\\S+|proc\\.signal:children|env\\.read:[A-Za-z_][A-Za-z0-9_]*\\*?|secret\\.use:[A-Za-z_][A-Za-z0-9_\\-]*@\\S+|tool\\.invoke:[A-Za-z0-9_\\-.]+/(?:[A-Za-z0-9_\\-.]+|\\*)|dev\\.(?:camera|microphone|speaker|screen|bluetooth|location|notify|clipboard\\.read|clipboard\\.write)(?::all)?)$"
+    },
+    "atomEntry": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/atom"
+        },
+        {
+          "type": "object",
+          "required": [
+            "atom",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "atom": {
+              "$ref": "#/$defs/atom"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 200,
+              "description": "给用户看的理由，会显示在审批框里"
+            }
+          }
+        }
+      ]
+    },
+    "atomList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/atomEntry"
+      },
+      "uniqueItems": true
+    }
+  }
+}

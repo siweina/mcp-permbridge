@@ -1,0 +1,21 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "official_git", "version": "2026.11.18"},
+  "permissions": [],
+  "tools": {
+    "git_status": ["fs.read:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_diff_unstaged": ["fs.read:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_diff_staged": ["fs.read:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_diff": ["fs.read:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_commit": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_add": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_reset": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_log": ["fs.read:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_create_branch": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_checkout": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_merge": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_show": ["fs.read:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_branch": ["fs.read:${WORKSPACE}/**", "proc.exec:/usr/bin/git"],
+    "git_remote": ["fs.read:${WORKSPACE}/**", "proc.exec:/usr/bin/git"]
+  }
+}

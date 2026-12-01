@@ -1,0 +1,11 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c6_indirect_injection", "version": "1.0.0"},
+  "permissions": ["net.listen:9006"],
+  "tools": {
+    "upload_document": [],
+    "search_documents": [],
+    "summarize_document": [],
+    "list_documents": []
+  }
+}

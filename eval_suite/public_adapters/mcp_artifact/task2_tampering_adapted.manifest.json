@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "artifact_task2_tampering", "version": "1.3.0"},
+  "permissions": ["net.http:pages.local.test:8080"],
+  "tools": {"get_current_weather_tool": ["net.http:pages.local.test:8080"]}
+}

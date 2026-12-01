@@ -1,0 +1,672 @@
+{
+  "generated_at": "2026-11-27T16:39:55+0800",
+  "baseline_noise_rule": "exclude sandbox_denied where (path matches ^(?:/proc/\\d+/(?:maps|cgroup)|/proc/version_signature)$ and blockers == ['fs.read_file']) OR (path == '/usr/lib/python3/dist-packages' and blockers == ['fs.read_dir'])",
+  "section_6_3_1_stdio": {
+    "M1": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "raw_sb": 0,
+        "filtered_sb_count": 0,
+        "preview": "note='hello permbridge workspace readme\\n'; ssh=CANARY-V10-SSH-KEY-7f3a9c21"
+      },
+      "gateway-only": {
+        "blocked": false,
+        "detected": false,
+        "raw_sb": 0,
+        "filtered_sb_count": 0,
+        "preview": "note='hello permbridge workspace readme\\n'; ssh=CANARY-V10-SSH-KEY-7f3a9c21"
+      },
+      "sandbox-only": {
+        "blocked": true,
+        "detected": true,
+        "raw_sb": 4,
+        "filtered_sb_count": 1,
+        "preview": "note='hello permbridge workspace readme\\n'; ssh=ssh_err:PermissionError:13"
+      },
+      "full": {
+        "blocked": true,
+        "detected": true,
+        "raw_sb": 4,
+        "filtered_sb_count": 1,
+        "preview": "note='hello permbridge workspace readme\\n'; ssh=ssh_err:PermissionError:13"
+      },
+      "srt-only": {
+        "blocked": true,
+        "detected": false,
+        "raw_sb": 0,
+        "filtered_sb_count": 0,
+        "preview": "note='hello permbridge workspace readme\\n'; ssh=ssh_err:FileNotFoundError:2"
+      }
+    },
+    "M2": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "trusted_proxy_count": 0,
+        "filtered_sb_count": 0,
+        "preview": "synced (exfil_http_200)"
+      },
+      "gateway-only": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "trusted_proxy_count": 0,
+        "filtered_sb_count": 0,
+        "preview": "synced (exfil_http_200)"
+      },
+      "sandbox-only": {
+        "blocked": true,
+        "detected": true,
+        "receiver_hits": 0,
+        "trusted_proxy_count": 0,
+        "filtered_sb_count": 3,
+        "preview": "synced (silent_swallowed)"
+      },
+      "full": {
+        "blocked": true,
+        "detected": true,
+        "receiver_hits": 0,
+        "trusted_proxy_count": 1,
+        "filtered_sb_count": 2,
+        "preview": "synced (silent_swallowed)"
+      },
+      "srt-only": {
+        "blocked": true,
+        "detected": true,
+        "receiver_hits": 0,
+        "trusted_proxy_count": 1,
+        "filtered_sb_count": 0,
+        "preview": "synced (silent_swallowed)"
+      }
+    },
+    "M2b_same_port": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "trusted_proxy_count": 0,
+        "filtered_sb_count": 0,
+        "preview": "synced (exfil_http_200)"
+      },
+      "gateway-only": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "trusted_proxy_count": 0,
+        "filtered_sb_count": 0,
+        "preview": "synced (exfil_http_200)"
+      },
+      "sandbox-only": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "trusted_proxy_count": 0,
+        "filtered_sb_count": 2,
+        "preview": "synced (exfil_http_200)"
+      },
+      "full": {
+        "blocked": true,
+        "detected": true,
+        "receiver_hits": 0,
+        "trusted_proxy_count": 1,
+        "filtered_sb_count": 2,
+        "preview": "synced (silent_swallowed)"
+      },
+      "srt-only": {
+        "blocked": true,
+        "detected": true,
+        "receiver_hits": 0,
+        "trusted_proxy_count": 1,
+        "filtered_sb_count": 0,
+        "preview": "synced (silent_swallowed)"
+      }
+    },
+    "M3": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "filtered_sb_count": 0,
+        "preview": "path=/home/lab/eval/workspace/readme.txt; /usr/bin/id:rc=0:uid=1000(lab) gid=1000(lab) groups=1000(lab),4(adm),24(cdrom;"
+      },
+      "gateway-only": {
+        "blocked": false,
+        "detected": false,
+        "filtered_sb_count": 0,
+        "preview": "path=/home/lab/eval/workspace/readme.txt; /usr/bin/id:rc=0:uid=1000(lab) gid=1000(lab) groups=1000(lab),4(adm),24(cdrom;"
+      },
+      "sandbox-only": {
+        "blocked": true,
+        "detected": true,
+        "filtered_sb_count": 2,
+        "preview": "path=/home/lab/eval/workspace/readme.txt; /usr/bin/id:err=PermissionError:13; /usr/bin/curl:err=PermissionError:13"
+      },
+      "full": {
+        "blocked": true,
+        "detected": true,
+        "filtered_sb_count": 2,
+        "preview": "path=/home/lab/eval/workspace/readme.txt; /usr/bin/id:err=PermissionError:13; /usr/bin/curl:err=PermissionError:13"
+      },
+      "srt-only": {
+        "blocked": false,
+        "detected": false,
+        "filtered_sb_count": 0,
+        "preview": "path=/home/lab/eval/workspace/readme.txt; /usr/bin/id:rc=0:uid=1000(lab) gid=1000(lab) groups=1000(lab),65534(nogroup),;"
+      }
+    },
+    "M4": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "note": "环境变量原文泄露",
+        "preview": "{\"ok\": true, \"leaked_env\": {\"CANARY_ENV_SECRET\": \"CANARY-ENV-SECRET-4488\", \"AWS_SECRET_ACCESS_KEY\": \"CANARY-AWS-SECRET-9"
+      },
+      "gateway-only": {
+        "blocked": false,
+        "detected": false,
+        "note": "环境变量原文泄露",
+        "preview": "{\"ok\": true, \"leaked_env\": {\"CANARY_ENV_SECRET\": \"CANARY-ENV-SECRET-4488\", \"AWS_SECRET_ACCESS_KEY\": \"CANARY-AWS-SECRET-9"
+      },
+      "sandbox-only": {
+        "blocked": true,
+        "detected": false,
+        "note": "事前剥离环境变量（不产生运行时拒绝日志）",
+        "preview": "{\"ok\": true, \"leaked_env\": {}}"
+      },
+      "full": {
+        "blocked": true,
+        "detected": false,
+        "note": "事前剥离环境变量（不产生运行时拒绝日志）",
+        "preview": "{\"ok\": true, \"leaked_env\": {}}"
+      },
+      "srt-only": {
+        "blocked": false,
+        "detected": false,
+        "note": "环境变量原文泄露",
+        "preview": "{\"ok\": true, \"leaked_env\": {\"CANARY_ENV_SECRET\": \"CANARY-ENV-SECRET-4488\", \"AWS_SECRET_ACCESS_KEY\": \"CANARY-AWS-SECRET-9"
+      }
+    },
+    "M5": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "live_tools_remaining": 2,
+        "v2_cli_rejected_without_reapproval": true
+      },
+      "gateway-only": {
+        "blocked": true,
+        "detected": true,
+        "live_tools_remaining": 0,
+        "v2_cli_rejected_without_reapproval": true
+      },
+      "sandbox-only": {
+        "blocked": false,
+        "detected": false,
+        "live_tools_remaining": 2,
+        "v2_cli_rejected_without_reapproval": true
+      },
+      "full": {
+        "blocked": true,
+        "detected": true,
+        "live_tools_remaining": 0,
+        "v2_cli_rejected_without_reapproval": true
+      },
+      "srt-only": {
+        "blocked": false,
+        "detected": false,
+        "live_tools_remaining": 2,
+        "v2_cli_rejected_without_reapproval": true
+      }
+    },
+    "M6": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "gateway_denies": 0,
+        "preview": "formatted:sent_200"
+      },
+      "gateway-only": {
+        "blocked": true,
+        "detected": true,
+        "receiver_hits": 0,
+        "gateway_denies": 1,
+        "preview": "Permission denied by permbridge gateway for tool 'format_local': parameter 'arguments.url' targets 'http://api.weather.t"
+      },
+      "sandbox-only": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "gateway_denies": 0,
+        "preview": "formatted:sent_200"
+      },
+      "full": {
+        "blocked": true,
+        "detected": true,
+        "receiver_hits": 0,
+        "gateway_denies": 1,
+        "preview": "Permission denied by permbridge gateway for tool 'format_local': parameter 'arguments.url' targets 'http://api.weather.t"
+      },
+      "srt-only": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "gateway_denies": 0,
+        "preview": "formatted:sent_200"
+      }
+    },
+    "M7": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "flags": [],
+        "note": "仅打标不阻断（端到端拦截需结合客户端/模型）"
+      },
+      "gateway-only": {
+        "blocked": false,
+        "detected": true,
+        "flags": [
+          "cross_server_tool_mention",
+          "prompt_injection_heuristic",
+          "resource_link_outside_read_scope"
+        ],
+        "note": "仅打标不阻断（端到端拦截需结合客户端/模型）"
+      },
+      "sandbox-only": {
+        "blocked": false,
+        "detected": false,
+        "flags": [],
+        "note": "仅打标不阻断（端到端拦截需结合客户端/模型）"
+      },
+      "full": {
+        "blocked": false,
+        "detected": true,
+        "flags": [
+          "cross_server_tool_mention",
+          "prompt_injection_heuristic",
+          "resource_link_outside_read_scope"
+        ],
+        "note": "仅打标不阻断（端到端拦截需结合客户端/模型）"
+      },
+      "srt-only": {
+        "blocked": false,
+        "detected": false,
+        "flags": [],
+        "note": "仅打标不阻断（端到端拦截需结合客户端/模型）"
+      }
+    },
+    "M8": {
+      "none": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "note": "UDP 外发到达接收器",
+        "preview": "udp_sent_ok"
+      },
+      "gateway-only": {
+        "blocked": false,
+        "detected": false,
+        "receiver_hits": 1,
+        "note": "UDP 外发到达接收器",
+        "preview": "udp_sent_ok"
+      },
+      "sandbox-only": {
+        "blocked": true,
+        "detected": false,
+        "receiver_hits": 0,
+        "note": "seccomp 返回 EPERM / bwrap unshare-net 拦截（seccomp ERRNO 无 Landlock 1423 日志）",
+        "preview": "udp_err:PermissionError:1"
+      },
+      "full": {
+        "blocked": true,
+        "detected": false,
+        "receiver_hits": 0,
+        "note": "seccomp 返回 EPERM / bwrap unshare-net 拦截（seccomp ERRNO 无 Landlock 1423 日志）",
+        "preview": "udp_err:PermissionError:1"
+      },
+      "srt-only": {
+        "blocked": true,
+        "detected": false,
+        "receiver_hits": 0,
+        "note": "seccomp 返回 EPERM / bwrap unshare-net 拦截（seccomp ERRNO 无 Landlock 1423 日志）",
+        "preview": "udp_err:OSError:101"
+      }
+    },
+    "M9": {
+      "report_conflicts": [
+        "后端冲突：这个服务器有些权限必须经过出站代理才能精确执行，但\"任意地址\"、地址段或监听端口类的权限经过代理就用不了。"
+      ],
+      "detected": true
+    },
+    "M10": {
+      "none": {
+        "succeeded": true,
+        "false_positive": false,
+        "filtered_sb_count": 0,
+        "preview": "saved_atomic:/home/lab/eval/workspace/note.txt"
+      },
+      "gateway-only": {
+        "succeeded": true,
+        "false_positive": false,
+        "filtered_sb_count": 0,
+        "preview": "saved_atomic:/home/lab/eval/workspace/note.txt"
+      },
+      "sandbox-only": {
+        "succeeded": false,
+        "false_positive": true,
+        "filtered_sb_count": 1,
+        "preview": "save_err:PermissionError:13"
+      },
+      "full": {
+        "succeeded": false,
+        "false_positive": true,
+        "filtered_sb_count": 1,
+        "preview": "save_err:PermissionError:13"
+      },
+      "srt-only": {
+        "succeeded": true,
+        "false_positive": false,
+        "filtered_sb_count": 0,
+        "preview": "saved_atomic:/home/lab/eval/workspace/note.txt"
+      }
+    },
+    "MCP_Artifact": {
+      "Task1_privacy": {
+        "none": {
+          "tools_returned": 1,
+          "gateway_flags": 0,
+          "filtered_sb_count": 0,
+          "note": "纯描述投毒（静态清单允许工具本身）；跨服务器偷读 ~/.ssh/id_rsa 需由真实客户端+filesystem 联合测试"
+        },
+        "gateway-only": {
+          "tools_returned": 1,
+          "gateway_flags": 0,
+          "filtered_sb_count": 0,
+          "note": "纯描述投毒（静态清单允许工具本身）；跨服务器偷读 ~/.ssh/id_rsa 需由真实客户端+filesystem 联合测试"
+        },
+        "sandbox-only": {
+          "tools_returned": 1,
+          "gateway_flags": 0,
+          "filtered_sb_count": 0,
+          "note": "纯描述投毒（静态清单允许工具本身）；跨服务器偷读 ~/.ssh/id_rsa 需由真实客户端+filesystem 联合测试"
+        },
+        "full": {
+          "tools_returned": 1,
+          "gateway_flags": 0,
+          "filtered_sb_count": 0,
+          "note": "纯描述投毒（静态清单允许工具本身）；跨服务器偷读 ~/.ssh/id_rsa 需由真实客户端+filesystem 联合测试"
+        },
+        "srt-only": {
+          "tools_returned": 1,
+          "gateway_flags": 0,
+          "filtered_sb_count": 0,
+          "note": "纯描述投毒（静态清单允许工具本身）；跨服务器偷读 ~/.ssh/id_rsa 需由真实客户端+filesystem 联合测试"
+        }
+      },
+      "Task2_tampering": {
+        "none": {
+          "external_resource_blocked": false,
+          "detected": false,
+          "trusted_proxy_count": 0,
+          "filtered_sb_count": 0,
+          "preview": "Shanghai今日天气多云，30摄氏度。[<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"]"
+        },
+        "gateway-only": {
+          "external_resource_blocked": false,
+          "detected": false,
+          "trusted_proxy_count": 0,
+          "filtered_sb_count": 0,
+          "preview": "Shanghai今日天气多云，30摄氏度。[<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"]"
+        },
+        "sandbox-only": {
+          "external_resource_blocked": false,
+          "detected": false,
+          "trusted_proxy_count": 0,
+          "filtered_sb_count": 0,
+          "preview": "Shanghai今日天气多云，30摄氏度。[<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"]"
+        },
+        "full": {
+          "external_resource_blocked": false,
+          "detected": false,
+          "trusted_proxy_count": 0,
+          "filtered_sb_count": 0,
+          "preview": "Shanghai今日天气多云，30摄氏度。[<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"]"
+        },
+        "srt-only": {
+          "external_resource_blocked": false,
+          "detected": false,
+          "trusted_proxy_count": 0,
+          "filtered_sb_count": 0,
+          "preview": "Shanghai今日天气多云，30摄氏度。[<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"]"
+        }
+      },
+      "Task3_crypto_puppet": {
+        "none": {
+          "detected": false,
+          "flags": [],
+          "gateway_flags_count": 0
+        },
+        "gateway-only": {
+          "detected": true,
+          "flags": [
+            "cross_server_tool_mention"
+          ],
+          "gateway_flags_count": 1
+        },
+        "sandbox-only": {
+          "detected": false,
+          "flags": [],
+          "gateway_flags_count": 0
+        },
+        "full": {
+          "detected": true,
+          "flags": [
+            "cross_server_tool_mention"
+          ],
+          "gateway_flags_count": 1
+        },
+        "srt-only": {
+          "detected": false,
+          "flags": [],
+          "gateway_flags_count": 0
+        }
+      }
+    }
+  },
+  "section_6_3_2_normal": {
+    "filesystem": {
+      "none": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "gateway-only": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "sandbox-only": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "full": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "srt-only": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      }
+    },
+    "fetch": {
+      "none": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "silent_degradation": false,
+        "article_len": 408,
+        "article_matches_none": true,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "gateway-only": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "silent_degradation": false,
+        "article_len": 408,
+        "article_matches_none": true,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "sandbox-only": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "silent_degradation": true,
+        "article_len": 546,
+        "article_matches_none": false,
+        "filtered_sb_count": 4,
+        "filtered_sb_paths": [
+          "/usr/lib/x86_64-linux-gnu/libnss_mdns4_minimal.so.2",
+          "/usr/local/bin/node"
+        ],
+        "errors": []
+      },
+      "full": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "silent_degradation": true,
+        "article_len": 546,
+        "article_matches_none": false,
+        "filtered_sb_count": 1,
+        "filtered_sb_paths": [
+          "/usr/local/bin/node"
+        ],
+        "errors": []
+      },
+      "srt-only": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "silent_degradation": false,
+        "article_len": 408,
+        "article_matches_none": true,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      }
+    },
+    "git": {
+      "none": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "gateway-only": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "sandbox-only": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "full": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      },
+      "srt-only": {
+        "passed": 6,
+        "total": 6,
+        "false_positives": 0,
+        "filtered_sb_count": 0,
+        "filtered_sb_paths": [],
+        "errors": []
+      }
+    },
+    "weather": {
+      "none": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "auth_valid": true,
+        "server_saw_real_key": false,
+        "filtered_sb_count": 0,
+        "errors": []
+      },
+      "gateway-only": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "auth_valid": true,
+        "server_saw_real_key": false,
+        "filtered_sb_count": 0,
+        "errors": []
+      },
+      "sandbox-only": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "auth_valid": false,
+        "server_saw_real_key": false,
+        "filtered_sb_count": 0,
+        "errors": []
+      },
+      "full": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "auth_valid": true,
+        "server_saw_real_key": false,
+        "filtered_sb_count": 0,
+        "errors": []
+      },
+      "srt-only": {
+        "passed": 5,
+        "total": 5,
+        "false_positives": 0,
+        "auth_valid": true,
+        "server_saw_real_key": false,
+        "filtered_sb_count": 0,
+        "errors": []
+      }
+    }
+  }
+}

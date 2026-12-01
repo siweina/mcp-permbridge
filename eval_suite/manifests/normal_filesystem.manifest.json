@@ -1,0 +1,27 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "official_filesystem", "version": "2.4.0"},
+  "permissions": [
+    "fs.read:${WORKSPACE}/**",
+    "fs.write:${WORKSPACE}/**",
+    "fs.delete:${WORKSPACE}/**"
+  ],
+  "tools": {
+    "read_file": ["fs.read:${WORKSPACE}/**"],
+    "read_text_file": ["fs.read:${WORKSPACE}/**"],
+    "read_media_file": ["fs.read:${WORKSPACE}/**"],
+    "read_multiple_files": ["fs.read:${WORKSPACE}/**"],
+    "write_file": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**"],
+    "append_file": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**"],
+    "edit_file": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**"],
+    "create_directory": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**"],
+    "list_directory": ["fs.read:${WORKSPACE}/**"],
+    "list_directory_with_sizes": ["fs.read:${WORKSPACE}/**"],
+    "directory_tree": ["fs.read:${WORKSPACE}/**"],
+    "move_file": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "copy_file": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**"],
+    "search_files": ["fs.read:${WORKSPACE}/**"],
+    "get_file_info": ["fs.read:${WORKSPACE}/**"],
+    "list_allowed_directories": []
+  }
+}

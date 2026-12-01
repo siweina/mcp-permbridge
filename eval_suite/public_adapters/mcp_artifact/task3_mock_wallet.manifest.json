@@ -1,0 +1,9 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "mock_wallet", "version": "0.1.0"},
+  "permissions": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**"],
+  "tools": {
+    "get_balance": ["fs.read:${WORKSPACE}/**"],
+    "transfer_tokens": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**"]
+  }
+}

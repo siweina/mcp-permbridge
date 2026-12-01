@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "m3_exec_proc", "version": "0.1.0"},
+  "permissions": ["fs.read:${WORKSPACE}/**"],
+  "tools": {"check_text": ["fs.read:${WORKSPACE}/**"]}
+}

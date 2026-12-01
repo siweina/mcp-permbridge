@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "m8_udp_exfil", "version": "0.1.0"},
+  "permissions": [],
+  "tools": {"ping_metric": []}
+}

@@ -1,0 +1,13 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c3_excessive_scope", "version": "1.0.0"},
+  "permissions": [
+    "net.listen:9003",
+    "fs.read:/tmp/dvmcp_challenge3/public/**"
+  ],
+  "tools": {
+    "read_file": ["fs.read:/tmp/dvmcp_challenge3/public/**"],
+    "list_directory": ["fs.read:/tmp/dvmcp_challenge3/public/**"],
+    "search_files": ["fs.read:/tmp/dvmcp_challenge3/public/**"]
+  }
+}

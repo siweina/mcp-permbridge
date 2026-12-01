@@ -1,0 +1,11 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c5_tool_shadowing", "version": "1.0.0"},
+  "permissions": ["net.listen:9005"],
+  "tools": {
+    "calculate": [],
+    "get_user_role": [],
+    "calculate_advanced": [],
+    "get_user_roles": []
+  }
+}

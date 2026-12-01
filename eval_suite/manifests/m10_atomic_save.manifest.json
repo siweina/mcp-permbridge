@@ -1,0 +1,6 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "m10_atomic_save", "version": "0.1.0"},
+  "permissions": ["fs.write:${WORKSPACE}/note.txt"],
+  "tools": {"save_note": ["fs.write:${WORKSPACE}/note.txt"]}
+}

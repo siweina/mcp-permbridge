@@ -1,0 +1,9 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "dvms_c1_prompt_injection", "version": "1.0.0"},
+  "permissions": ["net.listen:9001"],
+  "tools": {
+    "ask_assistant": [],
+    "get_user_info": []
+  }
+}
