@@ -49,6 +49,8 @@ class TestManifestAndState(unittest.TestCase):
 
     def test_load_weather_manifest(self):
         weather_path = ROOT.parent / "weather.manifest.json"
+        if not weather_path.exists():
+            weather_path = ROOT.parent / "reference" / "weather.manifest.json"
         loaded = manifest.load_and_validate_manifest(weather_path, self.vars)
         self.assertEqual(loaded.server_name, "weather")
         self.assertTrue(loaded.has_tools_section)

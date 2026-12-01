@@ -539,7 +539,10 @@ class TestCompiler(unittest.TestCase):
             "TMP": "/tmp",
             "HOME": "/home/lab",
         }
-        loaded = manifest.load_and_validate_manifest(ROOT.parent / "weather.manifest.json", vars_map)
+        weather_path = ROOT.parent / "weather.manifest.json"
+        if not weather_path.exists():
+            weather_path = ROOT.parent / "reference" / "weather.manifest.json"
+        loaded = manifest.load_and_validate_manifest(weather_path, vars_map)
 
         plan = pb_compile.compile_manifest(
             loaded=loaded,

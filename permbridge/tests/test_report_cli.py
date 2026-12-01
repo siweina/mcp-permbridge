@@ -111,6 +111,8 @@ class TestReportMatrixAndCrossCheck(unittest.TestCase):
 
     def test_granularity_mismatch_and_weather_report(self):
         weather_path = ROOT.parent / "weather.manifest.json"
+        if not weather_path.exists():
+            weather_path = ROOT.parent / "reference" / "weather.manifest.json"
         loaded = manifest.load_and_validate_manifest(weather_path, self.vars)
         extra = report.compute_granularity_mismatch(loaded)
         self.assertEqual(extra["get_forecast"], ["net.http:alerts.weather.com"])
@@ -186,7 +188,7 @@ class TestCLI(unittest.TestCase):
         ]
 
     def test_cli_check_and_audit(self):
-        weather_path = str(ROOT.parent / "weather.manifest.json")
+        weather_path = str(ROOT.parent / "weather.manifest.json" if (ROOT.parent / "weather.manifest.json").exists() else ROOT.parent / "reference" / "weather.manifest.json")
         with tempfile.TemporaryDirectory() as td:
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
@@ -216,7 +218,7 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(parsed["uninspected_media_total"], 3)
 
     def test_cli_report_and_compile_client_with_stub_or_real_compile(self):
-        weather_path = str(ROOT.parent / "weather.manifest.json")
+        weather_path = str(ROOT.parent / "weather.manifest.json" if (ROOT.parent / "weather.manifest.json").exists() else ROOT.parent / "reference" / "weather.manifest.json")
         with tempfile.TemporaryDirectory() as td:
             try:
                 import permbridge.compile  # noqa: F401
@@ -275,7 +277,7 @@ class TestCLI(unittest.TestCase):
                     self.assertEqual(json.loads(out_cc.getvalue())["enabledTools"], ["get_forecast", "get_alerts"])
 
     def test_cli_run_stdout_purity_and_non_tty_approval_guard(self):
-        weather_path = str(ROOT.parent / "weather.manifest.json")
+        weather_path = str(ROOT.parent / "weather.manifest.json" if (ROOT.parent / "weather.manifest.json").exists() else ROOT.parent / "reference" / "weather.manifest.json")
         with tempfile.TemporaryDirectory() as td:
             audit_path = pathlib.Path(td) / "run_audit.jsonl"
             report_path = pathlib.Path(td) / "report.json"
@@ -350,7 +352,7 @@ class TestCLI(unittest.TestCase):
         self.assertIn("compile-client", res.stdout)
 
     def test_live_cli_run_gateway_only_jsonrpc_stdout(self):
-        weather_path = str(ROOT.parent / "weather.manifest.json")
+        weather_path = str(ROOT.parent / "weather.manifest.json" if (ROOT.parent / "weather.manifest.json").exists() else ROOT.parent / "reference" / "weather.manifest.json")
         bin_path = str(ROOT / "bin" / "permbridge")
         server_code = (
             "import json, sys\n"

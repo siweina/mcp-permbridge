@@ -1,0 +1,18 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "official_memory", "version": "2026.1.0"},
+  "permissions": [
+    "env.read:MEMORY_FILE_PATH"
+  ],
+  "tools": {
+    "create_entities": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "create_relations": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "add_observations": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "delete_entities": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "delete_observations": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "delete_relations": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "read_graph": ["fs.read:${WORKSPACE}/**"],
+    "search_nodes": ["fs.read:${WORKSPACE}/**"],
+    "open_nodes": ["fs.read:${WORKSPACE}/**"]
+  }
+}

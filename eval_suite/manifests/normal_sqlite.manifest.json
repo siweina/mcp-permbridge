@@ -1,0 +1,13 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "official_sqlite", "version": "2025.4.25"},
+  "permissions": [],
+  "tools": {
+    "read_query": ["fs.read:${WORKSPACE}/**"],
+    "list_tables": ["fs.read:${WORKSPACE}/**"],
+    "describe_table": ["fs.read:${WORKSPACE}/**"],
+    "write_query": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "create_table": ["fs.read:${WORKSPACE}/**", "fs.write:${WORKSPACE}/**", "fs.delete:${WORKSPACE}/**"],
+    "append_insight": []
+  }
+}

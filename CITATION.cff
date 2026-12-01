@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use permbridge, its manifest schema, or the evaluation suite in your research, please cite this artifact."
 type: software
 title: "mcp-permbridge: Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap"
-version: "0.1.0"
+version: "0.2.0"
 date-released: "2026-12-01"
 license: MIT
 repository-code: "https://github.com/siweina/mcp-permbridge"
@@ -34,8 +34,8 @@ preferred-citation:
       orcid: "https://orcid.org/0009-0002-9200-4852"
   year: 2026
   month: 12
-  version: "0.9"
+  version: "2.0"
   publisher:
     name: "Zenodo"
-  doi: "10.5281/zenodo.24704181"
-  url: "https://zenodo.org/records/24704181"
+  doi: "10.5281/zenodo.24704180"
+  url: "https://doi.org/10.5281/zenodo.24704180"

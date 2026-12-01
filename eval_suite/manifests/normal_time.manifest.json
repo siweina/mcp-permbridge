@@ -1,0 +1,10 @@
+{
+  "manifestVersion": "0.1",
+  "server": {"name": "official_time", "version": "2026.11.27"},
+  "permissions": [],
+  "tools": {
+    "get_current_time": [],
+    "convert_time": [],
+    "get_time_ago": []
+  }
+}
