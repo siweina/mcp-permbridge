@@ -402,5 +402,111 @@ class TestCLI(unittest.TestCase):
             self.assertTrue(audit_log.exists())
 
 
+class TestEnglishLocalization(unittest.TestCase):
+    CJK_RE = __import__("re").compile(r"[\u4e00-\u9fff]")
+
+    def setUp(self):
+        self.vars = manifest.default_vars(
+            "/home/lab/proj", "/opt/mcp/weather", "/tmp", "/home/lab"
+        )
+        self.vars_args = [
+            "--workspace", "/home/lab/proj",
+            "--server-dir", "/opt/mcp/weather",
+            "--tmp-dir", "/tmp",
+            "--home", "/home/lab",
+        ]
+        self.weather_en_path = str(ROOT.parent / "reference" / "weather.en.manifest.json")
+
+    def test_grading_and_report_english_have_no_cjk(self):
+        loaded = manifest.load_and_validate_manifest(self.weather_en_path, self.vars)
+        prompt_en = grading.install_text(loaded.raw, loaded.vars, abi=8, lang="en")
+        self.assertIn('Server "weather" requests the following 4 permission(s):', prompt_en)
+        self.assertIn("Enforcement status: all 4 permission(s) are deterministically enforced", prompt_en)
+        self.assertIsNone(self.CJK_RE.search(prompt_en), msg=prompt_en)
+
+        # Lethal trifecta + update diff + integrity warning in English
+        new_raw = {
+            "manifestVersion": "0.1",
+            "server": {"name": "weather", "version": "1.3.0", "integrity": "sha256-" + "A" * 43 + "="},
+            "permissions": [
+                "fs.read:${HOME}/.ssh/**",
+                "net.http:*",
+                "proc.exec:/usr/bin/git",
+            ],
+            "tools": {"get_forecast": ["net.http:api.weather.com"], "extra_tool": []},
+        }
+        loaded_new = manifest.load_and_validate_manifest(new_raw, self.vars)
+        existing = {
+            "version": "1.3.0",
+            "integrity": "sha256-" + "B" * 43 + "=",
+            "manifest": loaded.raw,
+        }
+        _, update_en = manifest.render_approval_prompt(loaded_new, existing, abi=5, lang="en")
+        self.assertIn("package integrity digest", update_en)
+        self.assertIn("Exfiltration-capable combination", update_en)
+        self.assertIn("Check each item to confirm (Critical risk)", update_en)
+        self.assertIsNone(self.CJK_RE.search(update_en), msg=update_en)
+
+        # Enforceability report JSON + summary in English
+        plan = _StubPlan(
+            server="weather",
+            use_srt=True,
+            backend_reason="net.http:api.weather.com require(s) the srt outbound proxy",
+            capabilities={"platform": "linux", "landlock_abi": 8, "effective_abi": 8},
+        )
+        rep_en = report.generate_report(loaded, plan, client_target="codex", uninspected_media_count=1, lang="en")
+        self.assertEqual(rep_en["summary_counts"], {"exact": 4, "relaxed": 0, "tightened": 0, "unenforceable": 0})
+        self.assertIsNone(self.CJK_RE.search(json.dumps(rep_en, ensure_ascii=False)), msg=rep_en)
+
+        sum_en = report.format_report_summary(rep_en, loaded)
+        self.assertIn("All 4 can be deterministically enforced:", sum_en)
+        self.assertIn("get_forecast can also use net.http:alerts.weather.com at the OS layer", sum_en)
+        self.assertIn("1 uninspected multimedia return item(s)", sum_en)
+        self.assertIsNone(self.CJK_RE.search(sum_en), msg=sum_en)
+
+    def test_cli_lang_en_subcommand_top_level_and_env(self):
+        with tempfile.TemporaryDirectory() as td:
+            # 1. Subcommand --lang en on check
+            out1 = io.StringIO()
+            with contextlib.redirect_stdout(out1):
+                rc1 = cli.main(["check", "--lang", "en", "--manifest", self.weather_en_path, "--state-dir", td, *self.vars_args])
+            self.assertEqual(rc1, 0)
+            self.assertIn('Server "weather" requests', out1.getvalue())
+            self.assertIsNone(self.CJK_RE.search(out1.getvalue()), msg=out1.getvalue())
+
+            # 2. Top-level --lang en before subcommand on report --summary
+            out2 = io.StringIO()
+            with contextlib.redirect_stdout(out2):
+                rc2 = cli.main(["--lang", "en", "report", "--manifest", self.weather_en_path, "--state-dir", td, "--summary", *self.vars_args])
+            self.assertEqual(rc2, 0)
+            self.assertIn("weather requests 4 permission(s).", out2.getvalue())
+            self.assertIsNone(self.CJK_RE.search(out2.getvalue()), msg=out2.getvalue())
+
+            # 3. PERMBRIDGE_LANG=en env fallback on report --json
+            out3 = io.StringIO()
+            with mock.patch.dict(os.environ, {"PERMBRIDGE_LANG": "en"}):
+                with contextlib.redirect_stdout(out3):
+                    rc3 = cli.main(["report", "--manifest", self.weather_en_path, "--state-dir", td, "--json", *self.vars_args])
+            self.assertEqual(rc3, 0)
+            data3 = json.loads(out3.getvalue())
+            self.assertIn("exact", data3["summary_counts"])
+            self.assertIsNone(self.CJK_RE.search(out3.getvalue()), msg=out3.getvalue())
+
+            # 4. Non-TTY run refusal message in English
+            err4 = io.StringIO()
+            out4 = io.StringIO()
+            with mock.patch.object(cli, "_prompt_tty_approval", return_value=False), \
+                 contextlib.redirect_stdout(out4), \
+                 contextlib.redirect_stderr(err4):
+                rc4 = cli.main([
+                    "run", "--lang", "en", "--manifest", self.weather_en_path, "--state-dir", td,
+                    *self.vars_args, "--", sys.executable, "-c", "pass",
+                ])
+            self.assertNotEqual(rc4, 0)
+            self.assertEqual(out4.getvalue(), "")
+            self.assertIn("Permissions not approved", err4.getvalue())
+            self.assertIsNone(self.CJK_RE.search(err4.getvalue()), msg=err4.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

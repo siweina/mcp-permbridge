@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from .compile import CompiledPlan
 
 SUMMARY_STATES = ("精确", "放宽", "收紧", "不能")
+SUMMARY_STATES_EN = ("exact", "relaxed", "tightened", "unenforceable")
 
 
 def _is_anyhost(host: tuple) -> bool:
@@ -22,37 +23,44 @@ def atom_layer_states(
     use_srt: bool,
     abi: int | None,
     platform_name: str = "linux",
+    lang: str = "zh",
 ) -> dict[str, str]:
     """Evaluate per-layer execution status for one parsed permission atom.
 
     Aligns with Table 5-x (5.5.2), dynamic ABI degradation, and grading.enforceability.
     """
+    en = grading.normalize_lang(lang) == "en"
+    st_exact = "exact" if en else "精确"
+    st_relaxed = "relaxed" if en else "放宽"
+    st_tightened = "tightened" if en else "收紧"
+    st_un = "unenforceable" if en else "不能"
+
     cat, act, s = atom
     abi_eff = abi if abi is not None else 0
     has_landlock = (platform_name.lower() == "linux") and (abi_eff > 0)
 
     if cat == "fs":
         _, rec = s
-        gateway = "放宽"
+        gateway = st_relaxed
         proxy = "—"
-        client = "不能"
+        client = st_un
         if not has_landlock:
-            sandbox = "不能"
-            overall = "不能"
+            sandbox = st_un
+            overall = st_un
             by = "none"
-            note = "无 Landlock 沙箱，无法限制文件系统访问"
+            note = "No Landlock sandbox available; filesystem access cannot be confined" if en else "无 Landlock 沙箱，无法限制文件系统访问"
         elif rec or act == "read":
-            sandbox = "精确"
-            overall = "精确"
+            sandbox = st_exact
+            overall = st_exact
             by = "sandbox"
             note = ""
         elif act == "delete":
-            sandbox = "放宽"
-            overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
+            sandbox = st_relaxed
+            overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
             by = "sandbox"
         else:
-            sandbox = "放宽"
-            overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
+            sandbox = st_relaxed
+            overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
             by = "sandbox"
         return {
             "gateway": gateway,
@@ -68,29 +76,35 @@ def atom_layer_states(
         host, _ = s
         kind = host[0]
         is_any = _is_anyhost(host)
-        gateway = "放宽"
-        client = "不能"
+        gateway = st_relaxed
+        client = st_un
         if not has_landlock or abi_eff < 4:
-            sandbox = "不能"
+            sandbox = st_un
         elif act == "http":
-            sandbox = "精确（TCP 80/443）" if is_any else "放宽（TCP 80/443）"
+            if en:
+                sandbox = "exact (TCP 80/443)" if is_any else "relaxed (TCP 80/443)"
+            else:
+                sandbox = "精确（TCP 80/443）" if is_any else "放宽（TCP 80/443）"
         else:
             if is_any:
-                sandbox = "精确（TCP；UDP 由 seccomp 禁止）" if abi_eff < 10 else "精确"
+                if en:
+                    sandbox = "exact (TCP; UDP blocked by seccomp)" if abi_eff < 10 else "exact"
+                else:
+                    sandbox = "精确（TCP；UDP 由 seccomp 禁止）" if abi_eff < 10 else "精确"
             else:
-                sandbox = "放宽（按端口）"
+                sandbox = "relaxed (by port)" if en else "放宽（按端口）"
 
         if not use_srt:
             proxy = "—"
         elif is_any or kind == "net":
-            proxy = "收紧"
+            proxy = st_tightened
         elif act == "connect":
-            proxy = "TCP 精确，UDP 收紧"
+            proxy = "exact (TCP), tightened (UDP)" if en else "TCP 精确，UDP 收紧"
         else:
-            proxy = "精确"
+            proxy = st_exact
 
-        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
-        if overall == "不能":
+        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
+        if overall == st_un:
             by = "none"
         elif use_srt:
             by = "proxy"
@@ -108,17 +122,20 @@ def atom_layer_states(
 
     if cat == "net" and act == "listen":
         h, _ = s
-        gateway = "不能"
-        client = "不能"
+        gateway = st_un
+        client = st_un
         if not has_landlock or abi_eff < 4:
-            sandbox = "不能"
+            sandbox = st_un
         elif h == "localhost":
-            sandbox = "放宽"
+            sandbox = st_relaxed
         else:
-            sandbox = "精确（TCP）" if abi_eff < 10 else "精确"
-        proxy = "收紧" if use_srt else "—"
-        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
-        if overall == "不能":
+            if en:
+                sandbox = "exact (TCP)" if abi_eff < 10 else "exact"
+            else:
+                sandbox = "精确（TCP）" if abi_eff < 10 else "精确"
+        proxy = st_tightened if use_srt else "—"
+        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
+        if overall == st_un:
             by = "none"
         elif use_srt:
             by = "proxy"
@@ -135,23 +152,23 @@ def atom_layer_states(
         }
 
     if cat == "proc" and act == "exec":
-        gateway = "不能"
+        gateway = st_un
         proxy = "—"
-        client = "不能"
+        client = st_un
         if not has_landlock:
             return {
                 "gateway": gateway,
-                "sandbox": "不能",
+                "sandbox": st_un,
                 "proxy": proxy,
                 "client": client,
-                "overall": "不能",
+                "overall": st_un,
                 "by": "none",
-                "note": "无 Landlock 沙箱，无法限制子进程执行",
+                "note": "No Landlock sandbox available; subprocess execution cannot be confined" if en else "无 Landlock 沙箱，无法限制子进程执行",
             }
-        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
+        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
         return {
             "gateway": gateway,
-            "sandbox": "放宽",
+            "sandbox": st_relaxed,
             "proxy": proxy,
             "client": client,
             "overall": overall,
@@ -160,21 +177,21 @@ def atom_layer_states(
         }
 
     if cat == "proc" and act == "signal":
-        gateway = "不能"
+        gateway = st_un
         proxy = "—"
-        client = "不能"
+        client = st_un
         if not has_landlock:
             return {
                 "gateway": gateway,
-                "sandbox": "不能",
+                "sandbox": st_un,
                 "proxy": proxy,
                 "client": client,
-                "overall": "不能",
+                "overall": st_un,
                 "by": "none",
-                "note": "无 Landlock 沙箱，无法隔离信号范围",
+                "note": "No Landlock sandbox available; signal scope cannot be isolated" if en else "无 Landlock 沙箱，无法隔离信号范围",
             }
-        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
-        sandbox = "精确" if abi_eff >= 6 else "放宽"
+        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
+        sandbox = st_exact if abi_eff >= 6 else st_relaxed
         return {
             "gateway": gateway,
             "sandbox": sandbox,
@@ -187,12 +204,12 @@ def atom_layer_states(
 
     if cat == "env" and act == "read":
         # Launcher filters env before exec without requiring Landlock kernel support.
-        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
+        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
         return {
-            "gateway": "不能",
-            "sandbox": "精确",
+            "gateway": st_un,
+            "sandbox": st_exact,
             "proxy": "—",
-            "client": "放宽",
+            "client": st_relaxed,
             "overall": overall,
             "by": "sandbox",
             "note": note,
@@ -200,17 +217,17 @@ def atom_layer_states(
 
     if cat == "secret" and act == "use":
         _, host = s
-        gateway = "不能"
-        sandbox = "不能"
-        client = "放宽"
+        gateway = st_un
+        sandbox = st_un
+        client = st_relaxed
         if _is_anyhost(host):
-            proxy = "不能" if use_srt else "—"
+            proxy = st_un if use_srt else "—"
         elif use_srt:
-            proxy = "精确"
+            proxy = st_exact
         else:
             proxy = "—"
-        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
-        by = "proxy" if overall == "精确" else "none"
+        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
+        by = "proxy" if overall == st_exact else "none"
         return {
             "gateway": gateway,
             "sandbox": sandbox,
@@ -222,33 +239,33 @@ def atom_layer_states(
         }
 
     if cat == "tool" and act == "invoke":
-        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
+        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
         return {
-            "gateway": "放宽",
-            "sandbox": "不能",
-            "proxy": "不能" if use_srt else "—",
-            "client": "放宽",
+            "gateway": st_relaxed,
+            "sandbox": st_un,
+            "proxy": st_un if use_srt else "—",
+            "client": st_relaxed,
             "overall": overall,
             "by": "gateway+client",
             "note": note,
         }
 
     if cat == "dev":
-        gateway = "不能"
+        gateway = st_un
         proxy = "—"
-        client = "不能"
+        client = st_un
         if not has_landlock:
             return {
                 "gateway": gateway,
-                "sandbox": "不能",
+                "sandbox": st_un,
                 "proxy": proxy,
                 "client": client,
-                "overall": "不能",
+                "overall": st_un,
                 "by": "none",
-                "note": "无 Landlock 沙箱，无法限制外设或会话访问",
+                "note": "No Landlock sandbox available; peripheral or desktop session access cannot be confined" if en else "无 Landlock 沙箱，无法限制外设或会话访问",
             }
-        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
-        sandbox = "精确" if act in ("camera", "microphone") else "放宽"
+        overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
+        sandbox = st_exact if act in ("camera", "microphone") else st_relaxed
         return {
             "gateway": gateway,
             "sandbox": sandbox,
@@ -259,12 +276,12 @@ def atom_layer_states(
             "note": note,
         }
 
-    overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff)
+    overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
     return {
-        "gateway": "不能",
-        "sandbox": "不能",
+        "gateway": st_un,
+        "sandbox": st_un,
         "proxy": "—",
-        "client": "不能",
+        "client": st_un,
         "overall": overall,
         "by": "none",
         "note": note,
@@ -312,8 +329,13 @@ def generate_report(
     compiled: CompiledPlan,
     client_target: str = "antigravity",
     uninspected_media_count: int = 0,
+    lang: str = "zh",
 ) -> dict[str, Any]:
     """Generate the machine-readable enforceability report matching 5.5.5 JSON schema."""
+    en = grading.normalize_lang(lang) == "en"
+    st_exact = "exact" if en else "精确"
+    summary_keys = SUMMARY_STATES_EN if en else SUMMARY_STATES
+
     caps = compiled.capabilities or {}
     platform_name = str(caps.get("platform", "linux"))
     landlock_abi = caps.get("landlock_abi")
@@ -331,10 +353,10 @@ def generate_report(
                 compiled_by_atom[item["atom"]] = item.get("compiled") if "compiled" in item else item
 
     atoms_report: list[dict[str, Any]] = []
-    summary_counts = {state: 0 for state in SUMMARY_STATES}
+    summary_counts = {state: 0 for state in summary_keys}
 
     for idx, (txt, pa) in enumerate(zip(loaded.process_atom_texts, loaded.process_atoms)):
-        states = atom_layer_states(pa, use_srt=use_srt, abi=effective_abi, platform_name=platform_name)
+        states = atom_layer_states(pa, use_srt=use_srt, abi=effective_abi, platform_name=platform_name, lang=lang)
         entry: dict[str, Any] = {
             "atom": txt,
             "scope": atom_scopes[idx],
@@ -352,7 +374,7 @@ def generate_report(
             detail = compiled_by_atom.get(repr(pa))
         if detail:
             entry["compiled"] = detail
-        if pa[0] == "secret" and states["overall"] == "精确":
+        if pa[0] == "secret" and states["overall"] == st_exact:
             entry["needs"] = ["tlsTerminate"]
 
         summary_counts[states["overall"]] = summary_counts.get(states["overall"], 0) + 1
@@ -360,15 +382,31 @@ def generate_report(
 
     extra_map = compute_granularity_mismatch(loaded)
     if extra_map:
-        gran_note = "系统层只能按进程执行：每个工具在系统层多拿到了其他工具声明的权限，只有网关层能按工具区分"
+        gran_note = (
+            "The OS sandbox can enforce permissions only at process granularity: each tool inherits sibling tools' permissions in the OS layer; per-tool separation relies solely on the protocol gateway."
+            if en else
+            "系统层只能按进程执行：每个工具在系统层多拿到了其他工具声明的权限，只有网关层能按工具区分"
+        )
     elif loaded.has_tools_section:
-        gran_note = "各工具的有效权限与进程级并集一致，无跨工具粒度错配"
+        gran_note = (
+            "Each tool's effective permissions match the process-level union; no cross-tool granularity mismatch."
+            if en else
+            "各工具的有效权限与进程级并集一致，无跨工具粒度错配"
+        )
     else:
-        gran_note = "清单未按工具细分权限，不存在工具级粒度错配"
+        gran_note = (
+            "Manifest declares server-level permissions only; no tool-level granularity mismatch."
+            if en else
+            "清单未按工具细分权限，不存在工具级粒度错配"
+        )
 
     warnings = list(getattr(compiled, "warnings", []) or [])
     if (effective_abi is None or effective_abi == 0) and not any("Landlock" in w for w in warnings):
-        warnings.append("当前运行环境无 Landlock 支持：系统沙箱的文件/进程/网络隔离不可用，已降级为不能。")
+        warnings.append(
+            "No Landlock support on this host: OS-sandbox file, process, and network isolation are unavailable and downgraded to unenforceable."
+            if en else
+            "当前运行环境无 Landlock 支持：系统沙箱的文件/进程/网络隔离不可用，已降级为不能。"
+        )
 
     layers = list(getattr(compiled, "layers", []) or [])
     if not layers:
@@ -401,7 +439,17 @@ def generate_report(
     }
 
 
-def _by_label(by: str) -> str:
+def _by_label(by: str, lang: str = "zh") -> str:
+    if grading.normalize_lang(lang) == "en":
+        mapping_en = {
+            "sandbox": "enforced by OS sandbox",
+            "proxy": "enforced by outbound proxy (by hostname)",
+            "gateway": "enforced by protocol gateway",
+            "gateway+client": "constrained by protocol gateway and client config",
+            "client": "enforced by client config",
+            "none": "cannot be enforced by underlying layers",
+        }
+        return mapping_en.get(by, f"enforced by {by}")
     mapping = {
         "sandbox": "由系统沙箱执行",
         "proxy": "由出站代理按域名/主机执行",
@@ -413,35 +461,64 @@ def _by_label(by: str) -> str:
     return mapping.get(by, f"由 {by} 执行")
 
 
-def format_report_summary(report: dict[str, Any], loaded: LoadedManifest) -> str:
-    """Format the human-readable Chinese report summary matching 5.5.5 Part Two."""
+def format_report_summary(report: dict[str, Any], loaded: LoadedManifest, lang: str | None = None) -> str:
+    """Format the human-readable report summary (Chinese by default; English when lang='en')."""
+    if lang is None:
+        sc = report.get("summary_counts", {}) or {}
+        eff_lang = "en" if "exact" in sc else "zh"
+    else:
+        eff_lang = grading.normalize_lang(lang)
+    en = eff_lang == "en"
+    exact_values = ("exact", "精确")
+
     atoms = report.get("atoms", [])
     total = len(atoms)
     if total == 0:
-        lines = [f"{loaded.server_name} 未声明任何权限（0 项）。"]
+        lines = [
+            f"{loaded.server_name} declares no permissions (0 items)."
+            if en else
+            f"{loaded.server_name} 未声明任何权限（0 项）。"
+        ]
     else:
         parsed_by_text = dict(zip(loaded.process_atom_texts, loaded.process_atoms))
-        non_exact = [a for a in atoms if a.get("overall") != "精确"]
-        exact = [a for a in atoms if a.get("overall") == "精确"]
+        non_exact = [a for a in atoms if a.get("overall") not in exact_values]
+        exact = [a for a in atoms if a.get("overall") in exact_values]
 
         if non_exact:
-            lines = [f"{loaded.server_name} 申请 {total} 项权限。有 {len(non_exact)} 项权限不能被完全执行："]
+            lines = [
+                f"{loaded.server_name} requests {total} permission(s). {len(non_exact)} cannot be enforced exactly:"
+                if en else
+                f"{loaded.server_name} 申请 {total} 项权限。有 {len(non_exact)} 项权限不能被完全执行："
+            ]
         else:
-            lines = [f"{loaded.server_name} 申请 {total} 项权限。全部 {total} 项都能被确定性地执行："]
+            lines = [
+                f"{loaded.server_name} requests {total} permission(s). All {total} can be deterministically enforced:"
+                if en else
+                f"{loaded.server_name} 申请 {total} 项权限。全部 {total} 项都能被确定性地执行："
+            ]
 
+        state_zh_to_en = {"精确": "exact", "放宽": "relaxed", "收紧": "tightened", "不能": "unenforceable"}
         for entry in non_exact + exact:
             txt = entry["atom"]
             pa = parsed_by_text.get(txt)
             if pa is None:
                 pa = scope.parse_atom(txt, loaded.vars)
-            desc = grading.describe(pa, loaded.vars)
+            desc = grading.describe(pa, loaded.vars, lang=eff_lang)
             overall = entry.get("overall", "")
             note = entry.get("note", "")
-            if overall != "精确":
-                tail = f" —— {note}" if note else ""
-                lines.append(f"- [{overall}] {desc}（{txt}）{tail}")
+            if overall not in exact_values:
+                if en:
+                    ov = state_zh_to_en.get(overall, overall)
+                    tail = f" -- {note}" if note else ""
+                    lines.append(f"- [{ov}] {desc} ({txt}){tail}")
+                else:
+                    tail = f" —— {note}" if note else ""
+                    lines.append(f"- [{overall}] {desc}（{txt}）{tail}")
             else:
-                lines.append(f"- {desc} —— {_by_label(entry.get('by', 'sandbox'))}")
+                if en:
+                    lines.append(f"- {desc} -- {_by_label(entry.get('by', 'sandbox'), eff_lang)}")
+                else:
+                    lines.append(f"- {desc} —— {_by_label(entry.get('by', 'sandbox'), eff_lang)}")
 
     for w in report.get("warnings", []):
         lines.append(f"⚠ {w}")
@@ -450,20 +527,35 @@ def format_report_summary(report: dict[str, Any], loaded: LoadedManifest) -> str
             msg = c.get("reason") or c.get("message") or str(c)
         else:
             msg = str(c)
-        lines.append(f"⚠ 后端冲突：{msg}")
+        if en:
+            lines.append(f"⚠ Backend conflict: {msg}" if not msg.startswith("Backend conflict") else f"⚠ {msg}")
+        else:
+            lines.append(f"⚠ 后端冲突：{msg}")
 
     gran = report.get("granularity", {}) or {}
     extra = gran.get("process_effective_extra") or {}
     if extra:
-        details = "；".join(f"{t} 在系统层也能使用 {', '.join(xs)}" for t, xs in extra.items())
-        lines.append("")
-        lines.append(f"注意：系统沙箱只能按整个服务器放权，因此 {details}；按工具的区分只由网关保证。")
+        if en:
+            details = "; ".join(f"{t} can also use {', '.join(xs)} at the OS layer" for t, xs in extra.items())
+            lines.append("")
+            lines.append(f"Note: the OS sandbox grants permissions per server process, so {details}; per-tool separation is enforced only by the gateway.")
+        else:
+            details = "；".join(f"{t} 在系统层也能使用 {', '.join(xs)}" for t, xs in extra.items())
+            lines.append("")
+            lines.append(f"注意：系统沙箱只能按整个服务器放权，因此 {details}；按工具的区分只由网关保证。")
     elif gran.get("note"):
         lines.append("")
-        lines.append(f"注意：{gran['note']}。")
+        if en:
+            note_txt = gran["note"]
+            lines.append(f"Note: {note_txt}" if note_txt.endswith(".") else f"Note: {note_txt}.")
+        else:
+            lines.append(f"注意：{gran['note']}。")
 
     media_cnt = report.get("uninspected_media_count", 0)
     if media_cnt:
-        lines.append(f"提示：本次运行共遇到 {media_cnt} 个未检查内容的多媒体返回项（image/audio）。")
+        if en:
+            lines.append(f"Notice: {media_cnt} uninspected multimedia return item(s) (image/audio) encountered in this run.")
+        else:
+            lines.append(f"提示：本次运行共遇到 {media_cnt} 个未检查内容的多媒体返回项（image/audio）。")
 
     return "\n".join(lines)

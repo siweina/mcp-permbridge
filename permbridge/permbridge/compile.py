@@ -195,8 +195,10 @@ def compile_manifest(
     force_srt: bool | None = None,
     other_server_tools: list[str] | None = None,
     client_target: str = "antigravity",
+    lang: str = "zh",
 ) -> CompiledPlan:
     """Compile a validated LoadedManifest into executable policies for all layers."""
+    en = grading.normalize_lang(lang) == "en"
     if capabilities is None:
         capabilities = detect_capabilities()
 
@@ -206,7 +208,10 @@ def compile_manifest(
     needs_srt = grading.plan_backend(loaded.process_atoms)
     if force_srt is not None:
         use_srt = bool(force_srt)
-        backend_reason = "显式指定启用 srt 出站代理" if use_srt else "显式指定不经过 srt 出站代理"
+        if en:
+            backend_reason = "Explicitly enabled srt outbound proxy" if use_srt else "Explicitly disabled srt outbound proxy"
+        else:
+            backend_reason = "显式指定启用 srt 出站代理" if use_srt else "显式指定不经过 srt 出站代理"
     else:
         use_srt = needs_srt
         if use_srt:
@@ -214,9 +219,16 @@ def compile_manifest(
                 txt for txt, pa in zip(loaded.process_atom_texts, loaded.process_atoms)
                 if grading._needs_proxy(pa)
             ]
-            backend_reason = f"{'、'.join(triggers)} 需要出站代理"
+            if en:
+                backend_reason = f"{', '.join(triggers)} require(s) the srt outbound proxy"
+            else:
+                backend_reason = f"{'、'.join(triggers)} 需要出站代理"
         else:
-            backend_reason = "无按主机名网络规则或指定主机凭据，不需要出站代理"
+            backend_reason = (
+                "No hostname-scoped network rules or host-bound credentials; srt outbound proxy not required"
+                if en else
+                "无按主机名网络规则或指定主机凭据，不需要出站代理"
+            )
 
     # Parse process atoms into Landlock, srt, and seccomp directives
     fs_read: list[str] = []
@@ -449,24 +461,52 @@ def compile_manifest(
     }
 
     # Warnings & conflicts
-    cw = grading.config_warnings(loaded.process_atoms, use_srt, abi=abi_for_grading)
-    conflicts = [w for w in cw if "后端冲突" in w]
-    warnings = [w for w in cw if "后端冲突" not in w]
+    cw = grading.config_warnings(loaded.process_atoms, use_srt, abi=abi_for_grading, lang=lang)
+    conflicts = [w for w in cw if ("后端冲突" in w or "Backend conflict" in w)]
+    warnings = [w for w in cw if w not in conflicts]
 
     if has_single_file_write_new:
-        warnings.append("单个不存在文件的 fs.write 无法按单文件授予新建权，已放宽至其父目录的 MAKE_REG。")
+        warnings.append(
+            "Single-file fs.write for a non-existent path cannot be granted per-file; relaxed to MAKE_REG on its parent directory."
+            if en else
+            "单个不存在文件的 fs.write 无法按单文件授予新建权，已放宽至其父目录的 MAKE_REG。"
+        )
     if has_single_file_write:
-        warnings.append("单个文件的 fs.write 若采用“写临时文件再改名”保存，还需在清单中声明 fs.delete。")
+        warnings.append(
+            "Single-file fs.write also requires fs.delete in the manifest if the server saves via write-temp-and-rename."
+            if en else
+            "单个文件的 fs.write 若采用“写临时文件再改名”保存，还需在清单中声明 fs.delete。"
+        )
     if has_single_file_delete:
-        warnings.append("单个文件的 fs.delete 在 Landlock 中只能放宽到其父目录。")
+        warnings.append(
+            "Single-file fs.delete can only be granted at the parent-directory level in Linux Landlock."
+            if en else
+            "单个文件的 fs.delete 在 Landlock 中只能放宽到其父目录。"
+        )
     if eff_abi is not None and eff_abi < 6:
-        warnings.append(f"本机内核 Landlock ABI v{eff_abi} < 6：不支持信号作用域（SCOPE_SIGNAL）与抽象 Unix 套接字隔离。")
+        warnings.append(
+            f"Host kernel Landlock ABI v{eff_abi} < 6: SCOPE_SIGNAL and abstract Unix-socket scoping are unavailable."
+            if en else
+            f"本机内核 Landlock ABI v{eff_abi} < 6：不支持信号作用域（SCOPE_SIGNAL）与抽象 Unix 套接字隔离。"
+        )
     if eff_abi is not None and eff_abi < 7:
-        warnings.append(f"本机内核 Landlock ABI v{eff_abi} < 7：不支持跨 execve 审计日志标记（LOG_NEW_EXEC_ON）。")
+        warnings.append(
+            f"Host kernel Landlock ABI v{eff_abi} < 7: cross-execve Landlock audit flag (LOG_NEW_EXEC_ON) is unavailable."
+            if en else
+            f"本机内核 Landlock ABI v{eff_abi} < 7：不支持跨 execve 审计日志标记（LOG_NEW_EXEC_ON）。"
+        )
     if use_srt and pb_landlock._is_node_command(command):
-        warnings.append("检测到 Node.js 服务器且启用了 srt：启动器将自动注入 NODE_USE_ENV_PROXY=1 以使请求走代理。")
+        warnings.append(
+            "Node.js server detected with srt enabled: launcher will inject NODE_USE_ENV_PROXY=1 so requests route through the proxy."
+            if en else
+            "检测到 Node.js 服务器且启用了 srt：启动器将自动注入 NODE_USE_ENV_PROXY=1 以使请求走代理。"
+        )
     if has_wildcard_secret:
-        warnings.append("secret.use 使用通配主机 @* 时无法由 srt 代填凭据，在 srt 模式下服务器能看到凭据原文。")
+        warnings.append(
+            "secret.use with wildcard host '@*' cannot be injected by srt; the server process can read the plaintext secret."
+            if en else
+            "secret.use 使用通配主机 @* 时无法由 srt 代填凭据，在 srt 模式下服务器能看到凭据原文。"
+        )
 
     # Three-tier validation & warnings for concrete secret.use targets
     has_https_capable_secret = False
@@ -476,12 +516,19 @@ def compile_manifest(
             if scope.host_le(sec_host, net_host):
                 covering_ranges.extend(port_ranges)
         if not covering_ranges:
+            if en:
+                raise CompileError(
+                    f"Credential configuration error: secret.use:{sec_name}@{sec_hstr} has no covering net.http or net.connect atom for host {sec_hstr}; "
+                    "srt requires credential target hosts to appear in the network allowlist."
+                )
             raise CompileError(
                 f"凭据配置错误：secret.use:{sec_name}@{sec_hstr} 没有对应的 net.http 或 net.connect 联网原子覆盖目标主机 {sec_hstr}；"
                 "srt 要求代填凭据的目标主机必须在允许列表里，否则会拒绝配置。"
             )
         if all(lo == 80 and hi == 80 for lo, hi in covering_ranges):
             warnings.append(
+                f"secret.use:{sec_name}@{sec_hstr} is covered only on port 80 (plaintext HTTP); credential will not be injected (srt injects over HTTPS only and permbridge keeps allowPlaintextInject disabled)."
+                if en else
                 f"secret.use:{sec_name}@{sec_hstr} 覆盖目标主机的端口只有 80（明文 HTTP），凭据不会被代填（srt 只在 HTTPS 连接里代填，permbridge 不开启 allowPlaintextInject）。"
             )
         else:
@@ -489,6 +536,8 @@ def compile_manifest(
 
     if has_https_capable_secret:
         warnings.append(
+            "secret.use injects credentials over HTTPS connections only; plaintext HTTP requests on non-80 ports will not receive the credential."
+            if en else
             "secret.use 只在 HTTPS 连接里代填；端口号看不出协议，服务器如果用明文访问其他端口，同样不会代填。"
         )
 
@@ -503,16 +552,24 @@ def compile_manifest(
         state_dir=os.path.abspath(os.fspath(state_dir)),
     )
     if use_srt:
-        baseline_summary["note"] = "经过 srt，域名由代理解析，不需要放行 TCP 53"
+        baseline_summary["note"] = (
+            "DNS is resolved by the srt outbound proxy; TCP port 53 is not opened in the sandbox"
+            if en else
+            "经过 srt，域名由代理解析，不需要放行 TCP 53"
+        )
     elif has_net_egress and block_udp:
-        baseline_summary["note"] = "不使用 srt 且禁用 UDP 时，基线额外放行 TCP 53 并设置 RES_OPTIONS=use-vc"
+        baseline_summary["note"] = (
+            "Without srt and with UDP blocked, baseline opens TCP port 53 and sets RES_OPTIONS=use-vc"
+            if en else
+            "不使用 srt 且禁用 UDP 时，基线额外放行 TCP 53 并设置 RES_OPTIONS=use-vc"
+        )
     else:
-        baseline_summary["note"] = "无额外 DNS 基线放行"
+        baseline_summary["note"] = "No extra DNS baseline grants" if en else "无额外 DNS 基线放行"
 
     # Per-atom compiled details
     atom_compiled_details: list[dict[str, Any]] = []
     for txt, pa, origin in loaded.atom_origins:
-        st, why = grading.enforceability(pa, use_srt=use_srt, abi=abi_for_grading)
+        st, why = grading.enforceability(pa, use_srt=use_srt, abi=abi_for_grading, lang=lang)
         atom_compiled_details.append({
             "atom": txt,
             "scope": origin,

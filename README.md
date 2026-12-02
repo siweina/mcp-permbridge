@@ -7,7 +7,7 @@ Research artifact and reference implementation for:
 
 > **Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap**  
 > Minghui Liu · Independent Researcher · ORCID: [0009-0002-9200-4852](https://orcid.org/0009-0002-9200-4852)  
-> **Technical Report / Preprint (Zenodo, all versions):** [https://doi.org/10.5281/zenodo.24704180](https://doi.org/10.5281/zenodo.24704180) (v0.9 record: [`10.5281/zenodo.24704181`](https://doi.org/10.5281/zenodo.24704181))
+> **Technical Report / Preprint (Zenodo, all versions):** [https://doi.org/10.5281/zenodo.24704180](https://doi.org/10.5281/zenodo.24704180) (v2.0 record: [`10.5281/zenodo.24715507`](https://doi.org/10.5281/zenodo.24715507); v0.9 record: [`10.5281/zenodo.24704181`](https://doi.org/10.5281/zenodo.24704181))
 
 > **Disambiguation:** This project (`permbridge`, a Python/Linux cross-layer MCP permission compiler, stdio protocol gateway, and Landlock/seccomp/`srt` sandbox wrapper) is independent of and unrelated to the open-source Rust static configuration comparator `julianlopezfp/permbridge`.
 
@@ -52,7 +52,8 @@ mcp-permbridge/
 ├── reference/                            # Standalone stdlib reference scripts (Appendix C.5)
 │   ├── scope_subset_reference.py         # 21 containment checks + invalid forms + manifest diffs
 │   ├── risk_grading_reference.py         # 35 grading cases + 91-pair monotonicity verification
-│   └── weather.manifest.json             # Example manifest used in Chapter 5
+│   ├── weather.manifest.json             # Original bilingual/Chinese example manifest (Chapter 5)
+│   └── weather.en.manifest.json          # English example manifest for `--lang en` CLI walkthroughs
 └── eval_suite/                           # Chapter 6 evaluation harness & recorded JSON results
     ├── baselines/                        # Progent stdio wrapper & minimal DVMS stdio launcher (v0.2.0)
     ├── infra/                            # Isolated pb_sink netns & decoy reset scripts (VM only!)
@@ -75,7 +76,7 @@ mcp-permbridge/
 - **Optional outer egress proxy (`srt` backend for hostname-scoped `net.http` / `secret.use`):**
   - Node.js 18+ and `@anthropic-ai/sandbox-runtime` (tested with `0.0.83`).
 
-> **Localization Note (v0.9 Artifact):** To preserve exact parity with the bilingual research prototype and unit tests, human-readable CLI approval/summary messages and comments in `reference/*.py` are in Chinese, while manifest schemas, JSON reports (`--format json`), JSONL audit logs, and Python APIs are structured in English/JSON.
+> **Localization & Artifact Tag Note:** Pass `--lang en` (or set `PERMBRIDGE_LANG=en`) on any `permbridge` subcommand for full English approval prompts, enforceability reports (`exact` / `relaxed` / `tightened` / `unenforceable`), warnings, and error messages, using [`reference/weather.en.manifest.json`](./reference/weather.en.manifest.json) as an English example manifest. The default remains `zh` to preserve exact backward compatibility with the original v0.9/v2.0 evaluation scripts and unit tests; GitHub release tag **`v0.2.0`** remains frozen as the exact archival snapshot referenced by Zenodo v2.0 (`10.5281/zenodo.24715507`).
 
 ---
 
@@ -105,14 +106,18 @@ python3 reference/risk_grading_reference.py
 ### 3. CLI Subcommands (Appendix C.3)
 
 ```bash
-# Validate a manifest and inspect approval/version diff
-permbridge check --manifest reference/weather.manifest.json
+# Validate a manifest and inspect approval/version diff (English output)
+permbridge check --lang en --manifest reference/weather.en.manifest.json
 
-# Generate atom-by-atom enforceability report (JSON or summary)
-permbridge report --manifest reference/weather.manifest.json --format json -- node server.js
+# Generate atom-by-atom enforceability report (English summary or JSON)
+permbridge report --lang en --manifest reference/weather.en.manifest.json --summary -- node server.js
+permbridge report --lang en --manifest reference/weather.en.manifest.json --format json -- node server.js
+
+# Or set the environment variable once for English CLI output across subcommands
+export PERMBRIDGE_LANG=en
 
 # Generate client configuration snippet (antigravity | claude_code | codex | all)
-permbridge compile-client --manifest reference/weather.manifest.json --client codex
+permbridge compile-client --manifest reference/weather.en.manifest.json --client codex
 
 # Run a stdio MCP server under cross-layer enforcement (Linux)
 permbridge run \
@@ -182,7 +187,7 @@ All raw JSON outputs reported in Chapter 6 are archived in [`eval_suite/results/
 ## License & Citation
 
 - **Code & Evaluation Scripts:** Released under the [MIT License](./LICENSE).
-- **Technical Report (v2.0, CC BY 4.0):** *Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap* (Minghui Liu, Dec. 1, 2026) — Zenodo Concept DOI (latest version): [`10.5281/zenodo.24704180`](https://doi.org/10.5281/zenodo.24704180) (v0.9 DOI: [`10.5281/zenodo.24704181`](https://doi.org/10.5281/zenodo.24704181)). See [`CITATION.cff`](./CITATION.cff).
+- **Technical Report (v2.0, CC BY 4.0):** *Cross-Layer Compilation of MCP Tool Permission Declarations and the Enforceability Gap* (Minghui Liu, Dec. 1, 2026) — Zenodo Concept DOI (latest version): [`10.5281/zenodo.24704180`](https://doi.org/10.5281/zenodo.24704180) (v2.0 DOI: [`10.5281/zenodo.24715507`](https://doi.org/10.5281/zenodo.24715507); v0.9 DOI: [`10.5281/zenodo.24704181`](https://doi.org/10.5281/zenodo.24704181)). See [`CITATION.cff`](./CITATION.cff).
 
 ```bibtex
 @misc{liu2026permbridge,

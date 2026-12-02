@@ -47,8 +47,14 @@ def _effective_windows(vars_map: dict[str, str], explicit_windows: bool) -> bool
     return any(len(v) >= 2 and v[1] == ":" and v[0].isalpha() for v in vars_map.values())
 
 
-def _prompt_tty_approval() -> bool:
+def _resolve_lang(args: argparse.Namespace) -> str:
+    raw = getattr(args, "lang", None) or os.environ.get("PERMBRIDGE_LANG") or "zh"
+    return grading.normalize_lang(raw)
+
+
+def _prompt_tty_approval(lang: str = "zh") -> bool:
     """Prompt the user on /dev/tty or interactive stdin without ever reading piped JSON-RPC stdin."""
+    en = grading.normalize_lang(lang) == "en"
     tty_stream = None
     try:
         if os.name == "posix" and os.path.exists("/dev/tty"):
@@ -57,7 +63,7 @@ def _prompt_tty_approval() -> bool:
             tty_stream = sys.stdin
         else:
             return False
-        sys.stderr.write("是否允许上述权限？[y/N]: ")
+        sys.stderr.write("Allow the permissions above? [y/N]: " if en else "是否允许上述权限？[y/N]: ")
         sys.stderr.flush()
         answer = tty_stream.readline().strip().lower()
         return answer in ("y", "yes", "是", "允许")
@@ -78,12 +84,14 @@ def _extract_command(args: argparse.Namespace, trailing: list[str]) -> list[str]
 
 
 def _cmd_check(args: argparse.Namespace) -> int:
+    lang = _resolve_lang(args)
+    en = lang == "en"
     try:
         vars_map = _resolve_vars(args)
         win = _effective_windows(vars_map, args.windows)
         loaded = manifest.load_and_validate_manifest(args.manifest, vars_map=vars_map, windows=win)
     except (OSError, json.JSONDecodeError, manifest.ManifestValidationError) as exc:
-        sys.stderr.write(f"清单校验失败: {exc}\n")
+        sys.stderr.write(f"Manifest validation failed: {exc}\n" if en else f"清单校验失败: {exc}\n")
         return 1
 
     state_dir = pathlib.Path(args.state_dir or _default_state_dir())
@@ -103,7 +111,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
             pass
 
     status, prompt_text = manifest.render_approval_prompt(
-        loaded, existing, abi=abi, windows=win
+        loaded, existing, abi=abi, windows=win, lang=lang
     )
     sys.stdout.write(prompt_text + "\n")
     sys.stdout.write(f"[check] server={loaded.server_name} version={loaded.version} kind={status['kind']} needs_approval={status['needs_approval']}\n")
@@ -111,12 +119,14 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
 
 def _cmd_report(args: argparse.Namespace, trailing: list[str]) -> int:
+    lang = _resolve_lang(args)
+    en = lang == "en"
     try:
         vars_map = _resolve_vars(args)
         win = _effective_windows(vars_map, args.windows)
         loaded = manifest.load_and_validate_manifest(args.manifest, vars_map=vars_map, windows=win)
     except (OSError, json.JSONDecodeError, manifest.ManifestValidationError) as exc:
-        sys.stderr.write(f"清单校验失败: {exc}\n")
+        sys.stderr.write(f"Manifest validation failed: {exc}\n" if en else f"清单校验失败: {exc}\n")
         return 1
 
     pb_compile = _load_compile_mod()
@@ -133,11 +143,12 @@ def _cmd_report(args: argparse.Namespace, trailing: list[str]) -> int:
             caps,
             force_srt=force_srt,
             client_target=args.client,
+            lang=lang,
         )
     except ValueError as exc:
-        sys.stderr.write(f"编译失败: {exc}\n")
+        sys.stderr.write(f"Compilation failed: {exc}\n" if en else f"编译失败: {exc}\n")
         return 1
-    rep = report.generate_report(loaded, plan, client_target=args.client)
+    rep = report.generate_report(loaded, plan, client_target=args.client, lang=lang)
 
     fmt = args.format
     if args.summary:
@@ -146,9 +157,9 @@ def _cmd_report(args: argparse.Namespace, trailing: list[str]) -> int:
         fmt = "json"
 
     if fmt == "summary":
-        sys.stdout.write(report.format_report_summary(rep, loaded) + "\n")
+        sys.stdout.write(report.format_report_summary(rep, loaded, lang=lang) + "\n")
     elif fmt == "both":
-        sys.stdout.write(report.format_report_summary(rep, loaded) + "\n\n")
+        sys.stdout.write(report.format_report_summary(rep, loaded, lang=lang) + "\n\n")
         sys.stdout.write(json.dumps(rep, ensure_ascii=False, indent=2) + "\n")
     else:
         sys.stdout.write(json.dumps(rep, ensure_ascii=False, indent=2) + "\n")
@@ -156,12 +167,14 @@ def _cmd_report(args: argparse.Namespace, trailing: list[str]) -> int:
 
 
 def _cmd_compile_client(args: argparse.Namespace, trailing: list[str]) -> int:
+    lang = _resolve_lang(args)
+    en = lang == "en"
     try:
         vars_map = _resolve_vars(args)
         win = _effective_windows(vars_map, args.windows)
         loaded = manifest.load_and_validate_manifest(args.manifest, vars_map=vars_map, windows=win)
     except (OSError, json.JSONDecodeError, manifest.ManifestValidationError) as exc:
-        sys.stderr.write(f"清单校验失败: {exc}\n")
+        sys.stderr.write(f"Manifest validation failed: {exc}\n" if en else f"清单校验失败: {exc}\n")
         return 1
 
     pb_compile = _load_compile_mod()
@@ -177,9 +190,10 @@ def _cmd_compile_client(args: argparse.Namespace, trailing: list[str]) -> int:
             state_dir,
             caps,
             client_target=args.client,
+            lang=lang,
         )
     except ValueError as exc:
-        sys.stderr.write(f"编译失败: {exc}\n")
+        sys.stderr.write(f"Compilation failed: {exc}\n" if en else f"编译失败: {exc}\n")
         return 1
 
     if args.client == "all":
@@ -192,9 +206,11 @@ def _cmd_compile_client(args: argparse.Namespace, trailing: list[str]) -> int:
 
 
 def _cmd_audit(args: argparse.Namespace) -> int:
+    lang = _resolve_lang(args)
+    en = lang == "en"
     log_path = pathlib.Path(args.log)
     if not log_path.exists():
-        sys.stderr.write(f"审计日志文件不存在: {log_path}\n")
+        sys.stderr.write(f"Audit log file not found: {log_path}\n" if en else f"审计日志文件不存在: {log_path}\n")
         return 1
 
     event_counts: dict[str, int] = {}
@@ -211,7 +227,7 @@ def _cmd_audit(args: argparse.Namespace) -> int:
             try:
                 rec = json.loads(stripped)
             except json.JSONDecodeError as exc:
-                sys.stderr.write(f"警告: 第 {line_no} 行 JSON 解析失败: {exc}\n")
+                sys.stderr.write(f"Warning: line {line_no} JSON parse error: {exc}\n" if en else f"警告: 第 {line_no} 行 JSON 解析失败: {exc}\n")
                 continue
             total_events += 1
             ev = str(rec.get("event", "unknown"))
@@ -232,7 +248,7 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         "denied_details": denied_details,
     }
     if args.collect_landlock:
-        denials, note = audit.collect_landlock_denials(since_epoch=args.since_epoch)
+        denials, note = audit.collect_landlock_denials(since_epoch=args.since_epoch, lang=lang)
         summary["landlock_collected"] = denials
         summary["landlock_note"] = note
 
@@ -243,9 +259,15 @@ def _cmd_audit(args: argparse.Namespace) -> int:
 def _cmd_run(args: argparse.Namespace, trailing: list[str]) -> int:
     # CRITICAL: In `run` mode, sys.stdout is strictly reserved for forwarded MCP JSON-RPC lines.
     # All prompts, warnings, status, and errors MUST go to sys.stderr ONLY.
+    lang = _resolve_lang(args)
+    en = lang == "en"
     cmd = _extract_command(args, trailing)
     if not cmd:
-        sys.stderr.write("缺少服务器启动命令，请使用: permbridge run --manifest <path> -- <cmd...>\n")
+        sys.stderr.write(
+            "Missing server command; usage: permbridge run --manifest <path> -- <cmd...>\n"
+            if en else
+            "缺少服务器启动命令，请使用: permbridge run --manifest <path> -- <cmd...>\n"
+        )
         return 2
 
     try:
@@ -253,7 +275,7 @@ def _cmd_run(args: argparse.Namespace, trailing: list[str]) -> int:
         win = _effective_windows(vars_map, args.windows)
         loaded = manifest.load_and_validate_manifest(args.manifest, vars_map=vars_map, windows=win)
     except (OSError, json.JSONDecodeError, manifest.ManifestValidationError) as exc:
-        sys.stderr.write(f"清单校验失败: {exc}\n")
+        sys.stderr.write(f"Manifest validation failed: {exc}\n" if en else f"清单校验失败: {exc}\n")
         return 1
 
     pb_compile = _load_compile_mod()
@@ -288,6 +310,7 @@ def _cmd_run(args: argparse.Namespace, trailing: list[str]) -> int:
         abi=abi_for_prompt,
         use_srt=force_srt,
         windows=win,
+        lang=lang,
     )
 
     if status["needs_approval"]:
@@ -297,9 +320,13 @@ def _cmd_run(args: argparse.Namespace, trailing: list[str]) -> int:
             existing = store.save_approval(loaded, existing_record=existing)
             audit_logger.log_approval("auto_approve", loaded.process_atom_texts, kind=status["kind"])
         else:
-            if not _prompt_tty_approval():
+            if not _prompt_tty_approval(lang=lang):
                 audit_logger.log_approval("deny", loaded.process_atom_texts, kind=status["kind"])
-                sys.stderr.write("权限未获批准（非交互环境请使用 --auto-approve），已取消启动。\n")
+                sys.stderr.write(
+                    "Permissions not approved (pass --auto-approve in non-interactive environments); launch cancelled.\n"
+                    if en else
+                    "权限未获批准（非交互环境请使用 --auto-approve），已取消启动。\n"
+                )
                 return 1
             existing = store.save_approval(loaded, existing_record=existing)
             audit_logger.log_approval("allow", loaded.process_atom_texts, kind=status["kind"])
@@ -321,16 +348,17 @@ def _cmd_run(args: argparse.Namespace, trailing: list[str]) -> int:
             force_srt=force_srt,
             other_server_tools=other_tools,
             client_target=args.client,
+            lang=lang,
         )
     except ValueError as exc:
-        sys.stderr.write(f"编译失败: {exc}\n")
+        sys.stderr.write(f"Compilation failed: {exc}\n" if en else f"编译失败: {exc}\n")
         return 1
 
     for w in plan.warnings:
-        sys.stderr.write(f"[permbridge 警告] {w}\n")
+        sys.stderr.write(f"[permbridge warning] {w}\n" if en else f"[permbridge 警告] {w}\n")
 
     if args.report_out:
-        rep = report.generate_report(loaded, plan, client_target=args.client)
+        rep = report.generate_report(loaded, plan, client_target=args.client, lang=lang)
         report_path = pathlib.Path(args.report_out)
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(rep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -400,7 +428,11 @@ def _cmd_run(args: argparse.Namespace, trailing: list[str]) -> int:
                 bufsize=0,
             )
         except OSError as exc:
-            sys.stderr.write(f"启动服务器失败 ({launch_cmd[0]}): {exc}\n")
+            sys.stderr.write(
+                f"Failed to launch server ({launch_cmd[0]}): {exc}\n"
+                if en else
+                f"启动服务器失败 ({launch_cmd[0]}): {exc}\n"
+            )
             return 1
 
         try:
@@ -443,6 +475,7 @@ def _cmd_run(args: argparse.Namespace, trailing: list[str]) -> int:
                 until_epoch=end_epoch,
                 pids=direct_pid_filter,
                 exes=exe_filter,
+                lang=lang,
             )
             for denial in denials:
                 audit_logger.log_sandbox_denied(denial)
@@ -455,6 +488,7 @@ def _cmd_run(args: argparse.Namespace, trailing: list[str]) -> int:
                     plan,
                     client_target=args.client,
                     uninspected_media_count=gw.uninspected_media_count,
+                    lang=lang,
                 )
                 pathlib.Path(args.report_out).write_text(
                     json.dumps(rep, ensure_ascii=False, indent=2) + "\n",
@@ -473,10 +507,22 @@ def _add_common_manifest_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--state-dir", default=None, help="permbridge state directory")
     p.add_argument("--max-abi", type=int, default=None, help="Cap Landlock ABI version for testing/degradation")
     p.add_argument("--windows", action="store_true", help="Treat manifest path rules as Windows paths")
+    p.add_argument(
+        "--lang",
+        choices=["zh", "en"],
+        default=argparse.SUPPRESS,
+        help="Output language for approval prompts, reports, and messages (zh or en; default: PERMBRIDGE_LANG or zh)",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="permbridge", description="MCP permission manifest compiler, gateway, and sandbox runner")
+    parser.add_argument(
+        "--lang",
+        choices=["zh", "en"],
+        default=None,
+        help="Output language for approval prompts, reports, and messages (zh or en; default: PERMBRIDGE_LANG or zh)",
+    )
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
     p_run = sub.add_parser("run", help="Approve, compile, sandbox, and proxy an MCP stdio server")
@@ -500,7 +546,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_check = sub.add_parser("check", help="Validate manifest and show approval diff")
     _add_common_manifest_args(p_check)
 
-    p_report = sub.add_parser("report", help="Generate enforceability report (JSON or Chinese summary)")
+    p_report = sub.add_parser("report", help="Generate enforceability report (JSON or human-readable summary)")
     _add_common_manifest_args(p_report)
     p_report.add_argument("--client", default="antigravity", help="Target client name")
     srt_grp = p_report.add_mutually_exclusive_group()
@@ -508,7 +554,7 @@ def build_parser() -> argparse.ArgumentParser:
     srt_grp.add_argument("--no-srt", action="store_true", help="Disable srt outbound proxy")
     fmt_grp = p_report.add_mutually_exclusive_group()
     fmt_grp.add_argument("--json", action="store_true", help="Output JSON report")
-    fmt_grp.add_argument("--summary", action="store_true", help="Output human-readable Chinese summary")
+    fmt_grp.add_argument("--summary", action="store_true", help="Output human-readable summary (supports --lang en|zh)")
     p_report.add_argument("--format", choices=["json", "summary", "both"], default="json", help="Report output format")
     p_report.add_argument("command", nargs=argparse.REMAINDER, help="Optional server command after --")
 
@@ -526,11 +572,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--log", required=True, help="Path to JSONL audit log")
     p_audit.add_argument("--collect-landlock", action="store_true", help="Also query host Landlock audit logs")
     p_audit.add_argument("--since-epoch", type=float, default=None, help="Unix epoch filter for --collect-landlock")
+    p_audit.add_argument(
+        "--lang",
+        choices=["zh", "en"],
+        default=argparse.SUPPRESS,
+        help="Output language for audit status notes and messages (zh or en)",
+    )
 
     return parser
 
 
+def _configure_stdio_safe() -> None:
+    """Avoid UnicodeEncodeError on non-UTF-8 consoles without changing pipe encodings."""
+    for stream in (sys.stdout, sys.stderr):
+        reconf = getattr(stream, "reconfigure", None)
+        if callable(reconf):
+            try:
+                reconf(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    if argv is None:
+        _configure_stdio_safe()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     trailing: list[str] = []
     if "--" in raw_argv:

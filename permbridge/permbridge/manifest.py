@@ -272,7 +272,9 @@ def compute_approval_diff(loaded: LoadedManifest, existing_record: dict[str, Any
         "permissions": existing_record.get("approved_atoms", []),
         "tools": existing_record.get("approved_tools", {}),
     }
-    diff = scope.compare_manifests(old_manifest, loaded.raw, loaded.vars, windows=windows)
+    old_flat, _ = grading.load_manifest(old_manifest)
+    new_flat, _ = grading.load_manifest(loaded.raw)
+    diff = scope.compare_manifests(old_flat, new_flat, loaded.vars, windows=windows)
     version_changed = existing_record.get("version") != loaded.version
     old_int = existing_record.get("integrity")
     integrity_changed = bool(old_int or loaded.integrity) and (old_int != loaded.integrity)
@@ -303,23 +305,27 @@ def render_approval_prompt(
     abi: int = grading.DEFAULT_ABI,
     use_srt: bool | None = None,
     windows: bool = False,
+    lang: str = "zh",
 ) -> tuple[dict[str, Any], str]:
+    en = grading.normalize_lang(lang) == "en"
     status = compute_approval_diff(loaded, existing_record, windows=windows)
     if existing_record is None:
-        text = grading.install_text(loaded.raw, loaded.vars, windows=windows, use_srt=use_srt, abi=abi)
+        text = grading.install_text(loaded.raw, loaded.vars, windows=windows, use_srt=use_srt, abi=abi, lang=lang)
         return status, text
     old_manifest = existing_record.get("manifest") or {
         "permissions": existing_record.get("approved_atoms", []),
         "tools": existing_record.get("approved_tools", {}),
     }
     _, text = grading.update_text(
-        loaded.server_name, old_manifest, loaded.raw, loaded.vars, windows=windows, abi=abi, use_srt=use_srt
+        loaded.server_name, old_manifest, loaded.raw, loaded.vars, windows=windows, abi=abi, use_srt=use_srt, lang=lang
     )
     if status["integrity_changed"]:
-        text = (
+        warn = (
+            f'⚠ Warning: package integrity digest for "{loaded.server_name}" changed (package contents may have been replaced under the same version).\n'
+            if en else
             f"⚠ 警告：服务器「{loaded.server_name}」的包完整性摘要发生变化（同版本号下内容可能被替换）。\n"
-            + text
         )
+        text = warn + text
     return status, text
 
 

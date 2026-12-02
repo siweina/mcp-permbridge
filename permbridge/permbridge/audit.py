@@ -296,10 +296,12 @@ def collect_landlock_denials(
     exes: set[str] | None = None,
     audit_log_path: str = "/var/log/audit/audit.log",
     use_journalctl: bool = True,
+    lang: str = "zh",
 ) -> tuple[list[dict[str, Any]], str]:
     """Collect Landlock denial events from auditd log or journald without failing on permission errors."""
+    en = bool(lang and str(lang).strip().lower().startswith("en"))
     if os.name != "posix":
-        return [], "非 Linux 平台无 Landlock 审计日志"
+        return [], ("No Landlock audit log on non-Linux platforms" if en else "非 Linux 平台无 Landlock 审计日志")
 
     notes: list[str] = []
     if os.path.exists(audit_log_path):
@@ -313,14 +315,14 @@ def collect_landlock_denials(
                     exes=exes,
                 )
             if events:
-                return events, f"已从 {audit_log_path} 收集 {len(events)} 条 Landlock 拒绝记录"
-            notes.append(f"{audit_log_path} 中未发现匹配的记录")
+                return events, (f"Collected {len(events)} Landlock denial record(s) from {audit_log_path}" if en else f"已从 {audit_log_path} 收集 {len(events)} 条 Landlock 拒绝记录")
+            notes.append(f"No matching records found in {audit_log_path}" if en else f"{audit_log_path} 中未发现匹配的记录")
         except PermissionError:
-            notes.append(f"系统层只拦截、不记录（无权限读取 {audit_log_path}）")
+            notes.append(f"OS sandbox enforces silently without audit visibility (no permission to read {audit_log_path})" if en else f"系统层只拦截、不记录（无权限读取 {audit_log_path}）")
         except OSError as e:
-            notes.append(f"读取 {audit_log_path} 失败: {e}")
+            notes.append(f"Failed to read {audit_log_path}: {e}" if en else f"读取 {audit_log_path} 失败: {e}")
     else:
-        notes.append(f"未找到 {audit_log_path}（auditd 可能未安装或未运行）")
+        notes.append(f"{audit_log_path} not found (auditd may not be installed or running)" if en else f"未找到 {audit_log_path}（auditd 可能未安装或未运行）")
 
     if use_journalctl:
         cmd = ["journalctl", "-k", "--no-pager"]
@@ -331,7 +333,7 @@ def collect_landlock_denials(
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
             out_all = (res.stdout or "") + "\n" + (res.stderr or "")
             if "insufficient permissions" in out_all.lower() or "no journal files were opened" in out_all.lower():
-                notes.append("无权限读取 journalctl -k（需要 adm/systemd-journal 组或管理员）")
+                notes.append("No permission to read journalctl -k (requires adm/systemd-journal group or root)" if en else "无权限读取 journalctl -k（需要 adm/systemd-journal 组或管理员）")
             elif res.returncode == 0:
                 events = parse_landlock_audit_lines(
                     res.stdout.splitlines(),
@@ -341,8 +343,10 @@ def collect_landlock_denials(
                     exes=exes,
                 )
                 if events:
-                    return events, f"已从 journalctl -k 收集 {len(events)} 条 Landlock 拒绝记录"
+                    return events, (f"Collected {len(events)} Landlock denial record(s) from journalctl -k" if en else f"已从 journalctl -k 收集 {len(events)} 条 Landlock 拒绝记录")
         except Exception as e:
-            notes.append(f"调用 journalctl 失败: {e}")
+            notes.append(f"Failed to invoke journalctl: {e}" if en else f"调用 journalctl 失败: {e}")
 
-    return [], "；".join(notes) if notes else "系统层只拦截、不记录"
+    sep = "; " if en else "；"
+    fallback = "OS sandbox enforces without kernel audit visibility" if en else "系统层只拦截、不记录"
+    return [], sep.join(notes) if notes else fallback
