@@ -60,21 +60,32 @@ def _host_to_srt_str(host: tuple[str, Any]) -> str | None:
     return None
 
 
-def _expand_ports(port_ranges: list[tuple[int, int]]) -> list[int]:
+def _expand_ports(port_ranges: list[tuple[int, int]], *, en: bool = False) -> list[int]:
+    """Expand inclusive port ranges accurately up to MAX_EXACT_PORT_EXPANSION ports.
+
+    Never silently drops intermediate ports: raises CompileError when the total
+    distinct port count exceeds scope.MAX_EXACT_PORT_EXPANSION. Full-port
+    wildcards (1-65535) for local Landlock rules are handled separately via
+    tcp_connect_all / tcp_bind_all before calling this helper.
+    """
+    merged = scope.merge_port_ranges(port_ranges)
+    total = scope.count_ports(merged)
+    if total > scope.MAX_EXACT_PORT_EXPANSION:
+        span_str = ", ".join(str(lo) if lo == hi else f"{lo}-{hi}" for lo, hi in merged)
+        if en:
+            raise CompileError(
+                f"Port range '{span_str}' spans {total} ports, exceeding the exact enumeration limit "
+                f"of {scope.MAX_EXACT_PORT_EXPANSION} ports. Narrow the range to <= {scope.MAX_EXACT_PORT_EXPANSION} ports "
+                "(or use '*' / 1-65535 in local Landlock mode without srt)."
+            )
+        raise CompileError(
+            f"端口区间 '{span_str}' 共包含 {total} 个端口，超过精确展开上限 {scope.MAX_EXACT_PORT_EXPANSION}；"
+            f"为避免静默丢弃中间端口，编译已中止。请将范围收窄至 <= {scope.MAX_EXACT_PORT_EXPANSION} 个端口"
+            "（或在非 srt 本地 Landlock 模式下使用 '*' / 1-65535）。"
+        )
     ports: list[int] = []
-    for lo, hi in port_ranges:
-        if lo == hi:
-            if lo not in ports:
-                ports.append(lo)
-        elif hi - lo <= 1024:
-            for p in range(lo, hi + 1):
-                if p not in ports:
-                    ports.append(p)
-        else:
-            # Avoid blowing up Landlock rule counts for huge port ranges (e.g. 1-65535)
-            for p in (lo, hi):
-                if p not in ports:
-                    ports.append(p)
+    for lo, hi in merged:
+        ports.extend(range(lo, hi + 1))
     return ports
 
 
@@ -166,10 +177,19 @@ def _describe_atom_compiled(
         hstr = _host_to_srt_str(host)
         if use_srt and hstr:
             compiled["srt.allowedDomains"] = [f"{hstr}:{p}" for p in _expand_ports(ports)]
+        elif use_srt:
+            compiled["srt.allowedDomains"] = "blocked (backend conflict)"
+        elif scope.is_all_ports(ports):
+            compiled["landlock.tcp_connect"] = "all (1-65535)"
         else:
             compiled["landlock.tcp_connect"] = _expand_ports(ports)
     elif cat == "net" and act == "listen":
-        compiled["landlock.tcp_bind"] = _expand_ports(s[1])
+        if use_srt:
+            compiled["landlock.tcp_bind"] = "blocked (isolated srt netns)"
+        elif scope.is_all_ports(s[1]):
+            compiled["landlock.tcp_bind"] = "all (1-65535)"
+        else:
+            compiled["landlock.tcp_bind"] = _expand_ports(s[1])
     elif cat == "env":
         compiled["env.allow"] = s
     elif cat == "secret":
@@ -241,6 +261,8 @@ def compile_manifest(
     dev_paths: list[str] = []
     tcp_connect: list[int] = []
     tcp_bind: list[int] = []
+    tcp_connect_all = False
+    tcp_bind_all = False
     env_allow: list[str] = []
     secret_names: list[str] = []
 
@@ -304,17 +326,24 @@ def compile_manifest(
                 has_net_egress = True
                 host, port_ranges = s
                 net_egress_atoms.append((host, port_ranges))
-                ports = _expand_ports(port_ranges)
                 hstr = _host_to_srt_str(host)
-                if use_srt and hstr is not None:
-                    for pt in ports:
-                        _unique_append(srt_allowed_domains, f"{hstr}:{pt}")
-                elif not use_srt:
-                    for pt in ports:
-                        _unique_append_int(tcp_connect, pt)
+                if use_srt:
+                    if hstr is not None:
+                        for pt in _expand_ports(port_ranges, en=en):
+                            _unique_append(srt_allowed_domains, f"{hstr}:{pt}")
+                else:
+                    if scope.is_all_ports(port_ranges):
+                        tcp_connect_all = True
+                    else:
+                        for pt in _expand_ports(port_ranges, en=en):
+                            _unique_append_int(tcp_connect, pt)
             elif act == "listen":
-                for pt in _expand_ports(s[1]):
-                    _unique_append_int(tcp_bind, pt)
+                if not use_srt:
+                    if scope.is_all_ports(s[1]):
+                        tcp_bind_all = True
+                    else:
+                        for pt in _expand_ports(s[1], en=en):
+                            _unique_append_int(tcp_bind, pt)
         elif cat == "env":
             _unique_append(env_allow, s)
         elif cat == "secret":
@@ -345,7 +374,7 @@ def compile_manifest(
     scope_abstract_unix = not has_session_dev
     log_new_exec = True
 
-    if not use_srt and has_net_egress and block_udp:
+    if not use_srt and has_net_egress and block_udp and not tcp_connect_all:
         _unique_append_int(tcp_connect, 53)
 
     restrict_net = eff_abi is None or eff_abi >= 4
@@ -363,8 +392,10 @@ def compile_manifest(
         "fs_delete_dirs": fs_delete_dirs,
         "fs_exec": fs_exec,
         "dev_paths": dev_paths,
-        "tcp_connect": tcp_connect,
-        "tcp_bind": tcp_bind,
+        "tcp_connect": [] if tcp_connect_all else tcp_connect,
+        "tcp_bind": [] if tcp_bind_all else tcp_bind,
+        "tcp_connect_all": tcp_connect_all,
+        "tcp_bind_all": tcp_bind_all,
         "restrict_net": restrict_net,
         "auto_srt_ports": auto_srt_ports,
         "block_unix": block_unix,

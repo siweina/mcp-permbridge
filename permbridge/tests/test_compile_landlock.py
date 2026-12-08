@@ -843,6 +843,124 @@ class TestCompiler(unittest.TestCase):
         self.assertIn(8080, plan.landlock_config["tcp_connect"])
         self.assertIn(53, plan.landlock_config["tcp_connect"])
 
+    def test_port_range_expansion_boundaries_and_full_wildcard_landlock(self):
+        from permbridge import grading, scope
+
+        # Exact small and boundary ranges (<= 1024 distinct ports)
+        self.assertEqual(pb_compile._expand_ports([(8000, 8002)]), [8000, 8001, 8002])
+        self.assertEqual(pb_compile._expand_ports([(8000, 8002), (8001, 8003)]), [8000, 8001, 8002, 8003])
+        self.assertEqual(len(pb_compile._expand_ports([(8000, 9023)])), 1024)
+
+        # Partial wide ranges (> 1024 ports) MUST fail closed, never silently collapse to [lo, hi]
+        with self.assertRaises(pb_compile.CompileError):
+            pb_compile._expand_ports([(1, 2048)])
+        with self.assertRaises(pb_compile.CompileError):
+            pb_compile._expand_ports([(1, 65535)])
+        with self.assertRaises(pb_compile.CompileError):
+            pb_compile._expand_ports([(8000, 9024)])
+
+        vars_map = {"WORKSPACE": "/home/lab/ws", "SERVER_DIR": "/opt/mcp/srv", "TMP": "/tmp", "HOME": "/home/lab"}
+
+        # Full wildcard 1-65535 / * (including split adjacent ranges) compiles accurately in local Landlock mode
+        for port_spec in ("*", "1-65535", "1-1000,1001-65535"):
+            raw_all = {
+                "manifestVersion": "0.1",
+                "server": {"name": "net-all", "version": "1.0.0"},
+                "permissions": [f"net.connect:*:{port_spec}"],
+            }
+            loaded_all = manifest.load_and_validate_manifest(raw_all, vars_map)
+            plan_all = pb_compile.compile_manifest(loaded_all, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8)
+            self.assertFalse(plan_all.use_srt)
+            self.assertTrue(plan_all.landlock_config["tcp_connect_all"])
+            self.assertFalse(plan_all.landlock_config["tcp_bind_all"])
+            self.assertEqual(plan_all.landlock_config["tcp_connect"], [])
+            self.assertEqual(plan_all.atom_compiled_details[0]["compiled"]["landlock.tcp_connect"], "all (1-65535)")
+            st_all, _ = grading.enforceability(loaded_all.process_atoms[0], use_srt=False, abi=8, lang="en")
+            self.assertEqual(st_all, "exact")
+
+        # Full wildcard net.listen:1-65535 compiles to tcp_bind_all=True without dropping tcp_connect restriction
+        raw_listen_all = {
+            "manifestVersion": "0.1",
+            "server": {"name": "listen-all", "version": "1.0.0"},
+            "permissions": ["net.listen:1-65535"],
+        }
+        loaded_la = manifest.load_and_validate_manifest(raw_listen_all, vars_map)
+        plan_la = pb_compile.compile_manifest(loaded_la, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8)
+        self.assertTrue(plan_la.landlock_config["tcp_bind_all"])
+        self.assertFalse(plan_la.landlock_config["tcp_connect_all"])
+        self.assertEqual(plan_la.landlock_config["tcp_bind"], [])
+
+        # Partial wide ranges (> 1024) in Landlock and wide ranges in srt are rejected fail-closed and flagged tightened
+        for bad_atom, use_srt_flag in (
+            ("net.connect:*:1-2048", False),
+            ("net.connect:*:1-600,2000-2600", False),
+            ("net.listen:1-2048", False),
+            ("net.listen:1-600,2000-2600", False),
+            ("net.connect:api.example.com:1-2048", True),
+            ("net.connect:api.example.com:1-65535", True),
+        ):
+            raw_bad = {
+                "manifestVersion": "0.1",
+                "server": {"name": "wide-bad", "version": "1.0.0"},
+                "permissions": [bad_atom],
+            }
+            loaded_bad = manifest.load_and_validate_manifest(raw_bad, vars_map)
+            st_en, reason_en = grading.enforceability(loaded_bad.process_atoms[0], use_srt=use_srt_flag, abi=8, lang="en")
+            self.assertEqual(st_en, "tightened", msg=bad_atom)
+            self.assertIn("1024", reason_en)
+            with self.assertRaises(pb_compile.CompileError, msg=bad_atom):
+                pb_compile.compile_manifest(loaded_bad, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8)
+
+        # Multiple disjoint valid ranges (<= 1024 total) compile accurately and match report output
+        from permbridge import report
+        raw_disjoint = {
+            "manifestVersion": "0.1",
+            "server": {"name": "net-disjoint", "version": "1.0.0"},
+            "permissions": ["net.connect:*:80,443,8000-8002"],
+        }
+        loaded_dj = manifest.load_and_validate_manifest(raw_disjoint, vars_map)
+        plan_dj = pb_compile.compile_manifest(loaded_dj, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8, lang="en")
+        self.assertFalse(plan_dj.landlock_config["tcp_connect_all"])
+        self.assertEqual(plan_dj.landlock_config["tcp_connect"], [80, 443, 8000, 8001, 8002, 53])
+        rep_dj = report.generate_report(loaded_dj, plan_dj, lang="en")
+        self.assertEqual(rep_dj["atoms"][0]["overall"], "exact")
+        self.assertEqual(rep_dj["atoms"][0]["compiled"]["landlock.tcp_connect"], [80, 443, 8000, 8001, 8002])
+        # atom_layer_states also stays aligned with tightened wide partial ranges
+        st_wide = report.atom_layer_states(
+            scope.parse_atom("net.connect:*:1-2048", vars_map), use_srt=False, abi=8, lang="en"
+        )
+        self.assertEqual(st_wide["sandbox"], "tightened")
+        self.assertEqual(st_wide["overall"], "tightened")
+
+        # Verify apply_landlock omits only NET_CONNECT_TCP when tcp_connect_all=True while keeping NET_BIND_TCP handled
+        captured_handled_net: list[int] = []
+        fake_libc = mock.MagicMock()
+        fake_libc.prctl.return_value = 0
+
+        def _fake_syscall(num, *args):
+            if num.value == pb_landlock.SYS_LANDLOCK_CREATE_RULESET:
+                attr_ptr = args[0]
+                captured_handled_net.append(attr_ptr._obj.handled_access_net)
+                return 99
+            return 0
+
+        fake_libc.syscall.side_effect = _fake_syscall
+        with mock.patch.object(sys, "platform", "linux"), \
+             mock.patch.object(pb_landlock, "detect_landlock_abi", return_value=8), \
+             mock.patch.object(pb_landlock, "_get_libc", return_value=fake_libc), \
+             mock.patch("os.close"):
+            pb_landlock.apply_landlock(
+                fs_rules={},
+                tcp_connect_ports=[],
+                tcp_bind_ports=[],
+                restrict_net=True,
+                tcp_connect_all=True,
+                tcp_bind_all=False,
+            )
+        self.assertEqual(captured_handled_net, [pb_landlock.NET_BIND_TCP])
+        self.assertTrue(scope.is_all_ports([(1, 1000), (1001, 65535)]))
+        self.assertFalse(scope.is_all_ports([(1, 2048)]))
+
 
 if __name__ == "__main__":
     unittest.main()

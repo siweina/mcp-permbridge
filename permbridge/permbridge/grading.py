@@ -303,25 +303,45 @@ def enforceability(atom, use_srt=True, abi=DEFAULT_ABI, lang="zh"):
             return st_relaxed, ("Linux Landlock can only grant file deletion at the parent-directory level, allowing deletion of sibling files" if en else "本机只能按整个文件夹授予删除权，同一文件夹里的其他文件也能被删")
         return st_relaxed, ("Modifying an existing file is exact, but creating a new file or atomic temp-write-and-rename requires parent-directory grants" if en else "修改已有文件是精确的；但新建这个文件、或用\"先写临时文件再改名\"的方式保存时，只能按整个文件夹授权")
     if cat == "net" and act == "listen":
-        h, _ = s
+        h, ports = s
         if use_srt:
             return st_tightened, ("Under the srt outbound proxy, the sandbox uses an isolated network namespace so the host cannot reach this listening port" if en else "经过出站代理时沙箱有独立的网络，宿主机连不进这个端口")
         if abi < 4:
             return st_un, (f"Kernel Landlock ABI v{abi} does not support network rules" if en else f"内核 Landlock ABI v{abi} 还没有网络规则")
+        n_ports = scope.count_ports(ports)
+        if not scope.is_all_ports(ports) and n_ports > scope.MAX_EXACT_PORT_EXPANSION:
+            return st_tightened, (
+                f"Port range spans {n_ports} ports (> {scope.MAX_EXACT_PORT_EXPANSION}); compiler rejects partial wide ranges fail-closed rather than dropping intermediate ports"
+                if en else
+                f"端口区间包含 {n_ports} 个端口（超过 {scope.MAX_EXACT_PORT_EXPANSION} 上限）；编译器会 fail-closed 拒绝部分宽区间，避免静默丢弃中间端口"
+            )
         if h == "localhost":
             return st_relaxed, ("Landlock restricts by port only and cannot stop binding to all interfaces" if en else "内核只能按端口限制，挡不住程序绑定到所有网卡")
         return st_exact, ""
     if cat == "net" and act in ("http", "connect"):
         host, ports = s
         kind = host[0]
+        n_ports = scope.count_ports(ports)
         if use_srt:
             if _is_anyhost(host) or kind == "net":
                 return st_tightened, ("Outbound proxy does not accept wildcard '*' or CIDR ranges; these connections will be blocked (backend conflict)" if en else "出站代理不接受\"任意地址\"或地址段，这类连接会全部被拦（后端冲突）")
+            if n_ports > scope.MAX_EXACT_PORT_EXPANSION:
+                return st_tightened, (
+                    f"Outbound proxy allowlist supports at most {scope.MAX_EXACT_PORT_EXPANSION} enumerated ports per atom (got {n_ports}); compiler rejects wide port ranges fail-closed"
+                    if en else
+                    f"出站代理按端口放行单条最多支持枚举 {scope.MAX_EXACT_PORT_EXPANSION} 个端口（当前 {n_ports} 个）；编译器会 fail-closed 拒绝宽端口区间"
+                )
             if act == "connect":
                 return st_tightened, ("Under the outbound proxy only TCP is allowed; UDP traffic is blocked" if en else "经过出站代理后只有 TCP 能用，UDP 会被拦")
             return st_exact, ""
         if abi < 4:
             return st_un, (f"Kernel Landlock ABI v{abi} does not support network rules" if en else f"内核 Landlock ABI v{abi} 还没有网络规则")
+        if not scope.is_all_ports(ports) and n_ports > scope.MAX_EXACT_PORT_EXPANSION:
+            return st_tightened, (
+                f"Port range spans {n_ports} ports (> {scope.MAX_EXACT_PORT_EXPANSION}); compiler rejects partial wide ranges fail-closed rather than dropping intermediate ports"
+                if en else
+                f"端口区间包含 {n_ports} 个端口（超过 {scope.MAX_EXACT_PORT_EXPANSION} 上限）；编译器会 fail-closed 拒绝部分宽区间，避免静默丢弃中间端口"
+            )
         if _is_anyhost(host):
             return st_exact, ""    # http:* = TCP 80/443；connect *:端口 = TCP 该端口（UDP 见 config_warnings）
         return st_relaxed, ("Local kernel Landlock restricts by port only; any destination host on that port is reachable" if en else "本机内核只能按端口限制，任何地址都能连")

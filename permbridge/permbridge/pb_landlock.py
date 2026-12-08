@@ -1491,7 +1491,7 @@ def collect_fs_rules_from_config(
     if include_baseline:
         command = cfg.get("command") or []
         use_srt = bool(cfg.get("use_srt", False))
-        has_net_no_srt = bool(not use_srt and cfg.get("tcp_connect"))
+        has_net_no_srt = bool(not use_srt and (cfg.get("tcp_connect") or cfg.get("tcp_connect_all")))
         base = build_baseline(
             command=command,
             server_dir=cfg.get("server_dir"),
@@ -1520,6 +1520,8 @@ def apply_landlock(
     tcp_connect_ports: Iterable[int] | None = None,
     tcp_bind_ports: Iterable[int] | None = None,
     restrict_net: bool = False,
+    tcp_connect_all: bool = False,
+    tcp_bind_all: bool = False,
     enable_scope: bool = True,
     scope_abstract_unix: bool = True,
     log_new_exec: bool = True,
@@ -1541,7 +1543,12 @@ def apply_landlock(
 
     eff_abi = min(abi, max_abi) if max_abi is not None else abi
     handled_fs = handled_fs_for_abi(eff_abi)
-    handled_net = (NET_BIND_TCP | NET_CONNECT_TCP) if (restrict_net and eff_abi >= 4) else 0
+    handled_net = 0
+    if restrict_net and eff_abi >= 4:
+        if not tcp_bind_all:
+            handled_net |= NET_BIND_TCP
+        if not tcp_connect_all:
+            handled_net |= NET_CONNECT_TCP
     scoped = 0
     if enable_scope and eff_abi >= 6:
         scoped = SCOPE_SIGNAL | (SCOPE_ABSTRACT_UNIX_SOCKET if scope_abstract_unix else 0)
@@ -1613,7 +1620,7 @@ def apply_landlock(
             finally:
                 os.close(fd)
 
-        if handled_net:
+        if handled_net & NET_CONNECT_TCP:
             for port in connect_list:
                 n_attr = LandlockNetPortAttr(allowed_access=NET_CONNECT_TCP, port=port)
                 rc = int(
@@ -1629,6 +1636,7 @@ def apply_landlock(
                     err = ctypes.get_errno()
                     raise OSError(err, os.strerror(err), f"landlock_add_rule(connect:{port})")
 
+        if handled_net & NET_BIND_TCP:
             for port in bind_list:
                 n_attr = LandlockNetPortAttr(allowed_access=NET_BIND_TCP, port=port)
                 rc = int(
@@ -1789,6 +1797,8 @@ def main(argv: list[str] | None = None) -> int:
         restrict_net = bool(cfg.get("restrict_net", True))
         connect_ports = list(cfg.get("tcp_connect") or [])
         bind_ports = list(cfg.get("tcp_bind") or [])
+        tcp_connect_all = bool(cfg.get("tcp_connect_all", False))
+        tcp_bind_all = bool(cfg.get("tcp_bind_all", False))
         block_unix = bool(cfg.get("block_unix", False))
         block_udp = bool(cfg.get("block_udp", False))
         block_io_uring = bool(cfg.get("block_io_uring", False))
@@ -1812,7 +1822,7 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
 
-        has_net_no_srt = bool(not use_srt and connect_ports)
+        has_net_no_srt = bool(not use_srt and (connect_ports or tcp_connect_all))
         fs_rules = collect_fs_rules_from_config(cfg, env=os.environ, include_baseline=True)
         child_env = filter_environment(
             base_env=os.environ,
@@ -1862,6 +1872,8 @@ def main(argv: list[str] | None = None) -> int:
 
         connect_ports = list(args.tcp_connect)
         bind_ports = list(args.tcp_bind)
+        tcp_connect_all = False
+        tcp_bind_all = False
         restrict_net = bool(args.restrict_net or connect_ports or bind_ports or args.auto_srt_ports)
         if args.auto_srt_ports:
             detected_ports = parse_srt_proxy_ports(os.environ)
@@ -1893,6 +1905,8 @@ def main(argv: list[str] | None = None) -> int:
         tcp_connect_ports=connect_ports,
         tcp_bind_ports=bind_ports,
         restrict_net=restrict_net,
+        tcp_connect_all=tcp_connect_all,
+        tcp_bind_all=tcp_bind_all,
         enable_scope=enable_scope,
         scope_abstract_unix=scope_abstract_unix,
         log_new_exec=log_new_exec,

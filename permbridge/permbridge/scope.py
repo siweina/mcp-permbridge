@@ -5,6 +5,32 @@ import ipaddress, posixpath
 
 PORT_ALL = (1, 65535)
 DEFAULT_HTTP_PORTS = [(80, 80), (443, 443)]
+MAX_EXACT_PORT_EXPANSION = 1024
+
+
+def merge_port_ranges(port_ranges):
+    """Merge overlapping or adjacent inclusive port intervals into canonical sorted form."""
+    if not port_ranges:
+        return []
+    ordered = sorted((int(lo), int(hi)) for lo, hi in port_ranges)
+    merged = [ordered[0]]
+    for lo, hi in ordered[1:]:
+        prev_lo, prev_hi = merged[-1]
+        if lo <= prev_hi + 1:
+            merged[-1] = (prev_lo, max(prev_hi, hi))
+        else:
+            merged.append((lo, hi))
+    return merged
+
+
+def is_all_ports(port_ranges):
+    """Return True iff the merged port intervals cover every TCP/UDP port 1-65535."""
+    return merge_port_ranges(port_ranges) == [PORT_ALL]
+
+
+def count_ports(port_ranges):
+    """Return the exact number of distinct ports covered by port_ranges."""
+    return sum(hi - lo + 1 for lo, hi in merge_port_ranges(port_ranges))
 
 # ---------- 路径 ----------
 def norm_path(p, vars, windows=False):

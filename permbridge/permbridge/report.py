@@ -73,13 +73,18 @@ def atom_layer_states(
         }
 
     if cat == "net" and act in ("http", "connect"):
-        host, _ = s
+        host, ports = s
         kind = host[0]
         is_any = _is_anyhost(host)
+        n_ports = scope.count_ports(ports)
+        wide_partial_ll = (not scope.is_all_ports(ports)) and (n_ports > scope.MAX_EXACT_PORT_EXPANSION)
+        wide_srt = n_ports > scope.MAX_EXACT_PORT_EXPANSION
         gateway = st_relaxed
         client = st_un
         if not has_landlock or abi_eff < 4:
             sandbox = st_un
+        elif wide_partial_ll:
+            sandbox = st_tightened
         elif act == "http":
             if en:
                 sandbox = "exact (TCP 80/443)" if is_any else "relaxed (TCP 80/443)"
@@ -96,7 +101,7 @@ def atom_layer_states(
 
         if not use_srt:
             proxy = "—"
-        elif is_any or kind == "net":
+        elif is_any or kind == "net" or wide_srt:
             proxy = st_tightened
         elif act == "connect":
             proxy = "exact (TCP), tightened (UDP)" if en else "TCP 精确，UDP 收紧"
@@ -121,11 +126,15 @@ def atom_layer_states(
         }
 
     if cat == "net" and act == "listen":
-        h, _ = s
+        h, ports = s
+        n_ports = scope.count_ports(ports)
+        wide_partial_ll = (not scope.is_all_ports(ports)) and (n_ports > scope.MAX_EXACT_PORT_EXPANSION)
         gateway = st_un
         client = st_un
         if not has_landlock or abi_eff < 4:
             sandbox = st_un
+        elif wide_partial_ll:
+            sandbox = st_tightened
         elif h == "localhost":
             sandbox = st_relaxed
         else:
