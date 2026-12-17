@@ -27,8 +27,41 @@ SENSITIVE_HOME = [".ssh", ".aws", ".gnupg", ".kube", ".azure", ".config/gcloud",
                   "AppData/Local/Microsoft/Credentials"]
 SENSITIVE_ABS = ["/etc/shadow", "/etc/sudoers", "/root"]
 INTERPRETERS = {"sh", "bash", "zsh", "dash", "fish", "cmd", "cmd.exe", "powershell", "powershell.exe",
-                "pwsh", "pwsh.exe", "python", "python3", "python.exe", "node", "node.exe", "ruby", "perl",
-                "php", "deno", "bun", "osascript", "wscript.exe", "cscript.exe", "mshta.exe"}
+                "pwsh", "pwsh.exe", "python", "python3", "python.exe", "node", "nodejs", "node.exe",
+                "ruby", "perl", "php", "lua", "awk", "gawk", "mawk", "deno", "bun", "npx", "uv",
+                "env", "xargs", "osascript", "wscript.exe", "cscript.exe", "mshta.exe"}
+_VERSIONED_INTERPRETER_RE = re.compile(
+    r"^(?:python|perl|ruby|php|lua|node|nodejs|bash|zsh|sh|dash|fish|pwsh|deno|bun)\d+(?:\.\d+)*(?:\.exe)?$"
+)
+
+
+def _is_interpreter_basename(base: str) -> bool:
+    return (base in INTERPRETERS) or bool(_VERSIONED_INTERPRETER_RE.match(base))
+
+
+def srt_host_blocker(host, lang="zh"):
+    """Return an explanation string if srt rejects this host (TLD wildcard or loopback), else None."""
+    en = normalize_lang(lang) == "en"
+    kind, val = host
+    if kind == "sub" and "." not in val:
+        return (
+            f"Outbound proxy blocks top-level domain wildcards such as '*.{val}'"
+            if en else
+            f"出站代理不允许顶级域通配（如 '*.{val}'），此类连接会被拦"
+        )
+    if kind == "host" and (val == "localhost" or val.endswith(".localhost")):
+        return (
+            f"Outbound proxy blocks loopback hostname '{val}'"
+            if en else
+            f"出站代理默认禁止访问本机回环域名 '{val}'，连接会被拦"
+        )
+    if kind == "ip" and val.is_loopback:
+        return (
+            f"Outbound proxy blocks loopback address '{val.network_address}'"
+            if en else
+            f"出站代理默认禁止访问本机回环地址 '{val.network_address}'，连接会被拦"
+        )
+    return None
 SECRET_NAME = re.compile(r"(TOKEN|SECRET|PASSW|KEY|AUTH|CREDENTIAL|COOKIE|SESSION)", re.I)
 DEV_LEVEL = {"camera": L3, "microphone": L3, "screen": L3, "location": L3, "clipboard.read": L3,
              "bluetooth": L2, "speaker": L1, "notify": L1, "clipboard.write": L1}
@@ -59,7 +92,7 @@ def grade_atom(atom, vars, windows=False, lang="zh"):
         if rec:   # 目录树里可能有任何程序，包括解释器 → 与单个解释器同级，保证单调
             return L4, ("Can execute any binary under this directory tree, which may include shells or interpreters" if en else "可以运行整个文件夹里的任意程序，其中可能包含命令行或解释器"), tags
         base = posixpath.basename(p).lower()
-        if base in INTERPRETERS:
+        if _is_interpreter_basename(base):
             return L4, (f"{base} is a shell or interpreter; allowing it is equivalent to arbitrary code execution" if en else f"{base} 是解释器或命令行，允许它基本等于允许执行任意代码"), tags
         return L2, ("Executes a specific program (its arguments are not constrained by the OS sandbox)" if en else "运行一个指定程序（管不了它的参数）"), tags
     if cat == "fs":
@@ -281,7 +314,7 @@ DEFAULT_ABI = 8   # Ubuntu 26.04 LTS 默认内核 7.0 对应的 Landlock ABI；�
 def _needs_proxy(atom):
     cat, act, s = atom
     if cat == "secret":
-        return not _is_anyhost(s[1])
+        return s[1][0] in ("host", "sub", "ip")
     if cat == "net" and act in ("http", "connect"):
         host = s[0]
         return host[0] in ("host", "sub", "ip")
@@ -325,6 +358,9 @@ def enforceability(atom, use_srt=True, abi=DEFAULT_ABI, lang="zh"):
         if use_srt:
             if _is_anyhost(host) or kind == "net":
                 return st_tightened, ("Outbound proxy does not accept wildcard '*' or CIDR ranges; these connections will be blocked (backend conflict)" if en else "出站代理不接受\"任意地址\"或地址段，这类连接会全部被拦（后端冲突）")
+            blocker = srt_host_blocker(host, lang=lang)
+            if blocker:
+                return st_tightened, blocker
             if n_ports > scope.MAX_EXACT_PORT_EXPANSION:
                 return st_tightened, (
                     f"Outbound proxy allowlist supports at most {scope.MAX_EXACT_PORT_EXPANSION} enumerated ports per atom (got {n_ports}); compiler rejects wide port ranges fail-closed"
@@ -346,10 +382,16 @@ def enforceability(atom, use_srt=True, abi=DEFAULT_ABI, lang="zh"):
             return st_exact, ""    # http:* = TCP 80/443；connect *:端口 = TCP 该端口（UDP 见 config_warnings）
         return st_relaxed, ("Local kernel Landlock restricts by port only; any destination host on that port is reachable" if en else "本机内核只能按端口限制，任何地址都能连")
     if cat == "secret":
-        if use_srt and not _is_anyhost(s[1]):
-            return st_exact, ""
-        if _is_anyhost(s[1]):
+        sec_host = s[1]
+        if _is_anyhost(sec_host):
             return st_un, ("Outbound proxy can inject credentials only for specific hosts; with '@*', the server can read the plaintext secret" if en else "出站代理只能为指定的网站代填凭据，服务器能看到凭据原文")
+        if sec_host[0] == "net":
+            return st_un, ("Outbound proxy cannot inject credentials for CIDR ranges; specify concrete hostnames or single IPs" if en else "出站代理不支持按 CIDR 地址段代填凭据，请改用具体主机名或单个 IP")
+        if use_srt:
+            blocker = srt_host_blocker(sec_host, lang=lang)
+            if blocker:
+                return st_tightened, blocker
+            return st_exact, ""
         return st_un, ("Without an outbound proxy, credentials can only be withheld from the sandbox, not scoped to a destination host" if en else "没有出站代理时只能把凭据藏起来，管不了它被发往哪里")
     if cat == "proc" and act == "exec":
         return st_relaxed, ("Kernel restricts direct execve targets only; any readable binary can still be invoked via the dynamic linker (without gaining extra permissions)" if en else "内核只管直接启动哪个程序；借助动态链接器，能读到的程序文件都能运行（不会因此多拿到别的权限）")

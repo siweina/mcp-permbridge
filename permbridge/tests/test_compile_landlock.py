@@ -961,6 +961,80 @@ class TestCompiler(unittest.TestCase):
         self.assertTrue(scope.is_all_ports([(1, 1000), (1001, 65535)]))
         self.assertFalse(scope.is_all_ports([(1, 2048)]))
 
+    def test_srt_blockers_secret_port80_cidr_unavailable_and_omitted_tools_layer_c(self):
+        from permbridge import grading, report, scope
+
+        vars_map = {"WORKSPACE": "/home/lab/ws", "SERVER_DIR": "/opt/mcp/srv", "TMP": "/tmp", "HOME": "/home/lab"}
+
+        # 1. TLD wildcards (*.com) and loopback hosts (localhost / 127.0.0.1) are tightened under srt
+        for blocked_atom in ("net.http:*.com", "net.http:localhost", "net.http:127.0.0.1"):
+            pa = scope.parse_atom(blocked_atom, vars_map)
+            st, _ = grading.enforceability(pa, use_srt=True, abi=8, lang="en")
+            self.assertEqual(st, "tightened", msg=blocked_atom)
+            rst = report.atom_layer_states(pa, use_srt=True, abi=8, lang="en")
+            self.assertEqual(rst["proxy"], "tightened", msg=blocked_atom)
+            self.assertEqual(rst["overall"], "tightened", msg=blocked_atom)
+
+        # 2. Port-80-only secret.use downgrades from exact to tightened in both compile plan and report
+        raw_s80 = {
+            "manifestVersion": "0.1",
+            "server": {"name": "s80", "version": "1.0.0"},
+            "permissions": ["secret.use:KEY@api.example.com", "net.http:api.example.com:80"],
+        }
+        lm_s80 = manifest.load_and_validate_manifest(raw_s80, vars_map)
+        pl_s80 = pb_compile.compile_manifest(lm_s80, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8, lang="en")
+        self.assertEqual(pl_s80.atom_compiled_details[0]["status"], "tightened")
+        rep_s80 = report.generate_report(lm_s80, pl_s80, lang="en")
+        sec_entry = [a for a in rep_s80["atoms"] if a["atom"].startswith("secret.use")][0]
+        self.assertEqual(sec_entry["overall"], "tightened")
+        self.assertEqual(sec_entry["proxy"], "tightened")
+
+        # 3. CIDR secret.use is unenforceable (not falsely exact) and warns
+        raw_scidr = {
+            "manifestVersion": "0.1",
+            "server": {"name": "scidr", "version": "1.0.0"},
+            "permissions": ["secret.use:KEY@10.0.0.0/8", "net.connect:10.0.0.0/8:443"],
+        }
+        lm_sc = manifest.load_and_validate_manifest(raw_scidr, vars_map)
+        pl_sc = pb_compile.compile_manifest(lm_sc, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8, lang="en")
+        self.assertFalse(pl_sc.use_srt)
+        self.assertEqual(pl_sc.atom_compiled_details[0]["status"], "unenforceable")
+        self.assertTrue(any("CIDR" in w for w in pl_sc.warnings))
+
+        # 4. srt_available=False gracefully degrades use_srt=False (or fails if force_srt=True)
+        caps_no_srt = dict(self.caps_v8, srt_available=False, srt_path=None)
+        raw_nh = {
+            "manifestVersion": "0.1",
+            "server": {"name": "nh", "version": "1.0.0"},
+            "permissions": ["net.http:api.example.com"],
+        }
+        lm_nh = manifest.load_and_validate_manifest(raw_nh, vars_map)
+        pl_ns = pb_compile.compile_manifest(lm_nh, ["python3", "s.py"], "/var/lib/permbridge", caps_no_srt, lang="en")
+        self.assertFalse(pl_ns.use_srt)
+        self.assertNotIn("srt(bwrap+proxy)", pl_ns.layers)
+        self.assertEqual(pl_ns.atom_compiled_details[0]["status"], "relaxed")
+        self.assertTrue(any("srt binary not found" in w for w in pl_ns.warnings))
+        with self.assertRaises(pb_compile.CompileError):
+            pb_compile.compile_manifest(lm_nh, ["python3", "s.py"], "/var/lib/permbridge", caps_no_srt, force_srt=True, lang="en")
+
+        # 5. Omitting tools section must NOT emit empty client enablelists
+        self.assertNotIn("allowedTools", pl_ns.client_configs["claude_code"])
+        self.assertNotIn("enabled_tools", pl_ns.client_configs["codex"])
+        self.assertNotIn("enabledTools", pl_ns.client_configs["antigravity"])
+        self.assertIn("note", pl_ns.client_configs["claude_code"])
+
+        # 6. Symlink fs.* path rejected at compile time
+        raw_sym = {
+            "manifestVersion": "0.1",
+            "server": {"name": "symc", "version": "1.0.0"},
+            "permissions": ["fs.read:/safe/link/**"],
+        }
+        lm_sym = manifest.load_and_validate_manifest(raw_sym, vars_map)
+        with mock.patch("os.path.islink", side_effect=lambda p: p == "/safe/link"), \
+             mock.patch("os.path.realpath", side_effect=lambda p: "/etc" if p == "/safe/link" else p):
+            with self.assertRaises(pb_compile.CompileError):
+                pb_compile.compile_manifest(lm_sym, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8, lang="en")
+
 
 if __name__ == "__main__":
     unittest.main()

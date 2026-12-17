@@ -15,9 +15,9 @@ from . import grading, scope
 
 _TOP_KEYS = {"$schema", "manifestVersion", "server", "permissions", "tools"}
 _SERVER_KEYS = {"name", "version", "package", "integrity", "description"}
-_RE_SERVER_NAME = re.compile(r"^[A-Za-z0-9_\-.]{1,64}$")
-_RE_INTEGRITY = re.compile(r"^sha256-[A-Za-z0-9+/=]{43,44}$")
-_RE_TOOL_NAME = re.compile(r"^[A-Za-z0-9_\-.]{1,128}$")
+_RE_SERVER_NAME = re.compile(r"^[A-Za-z0-9_\-.]{1,64}\Z")
+_RE_INTEGRITY = re.compile(r"^sha256-[A-Za-z0-9+/=]{43,44}\Z")
+_RE_TOOL_NAME = re.compile(r"^[A-Za-z0-9_\-.]{1,128}\Z")
 _RE_ATOM = re.compile(
     r"^(?:fs\.(?:read|write|delete):\S+"
     r"|net\.(?:http|connect|listen):\S+"
@@ -26,7 +26,7 @@ _RE_ATOM = re.compile(
     r"|env\.read:[A-Za-z_][A-Za-z0-9_]*\*?"
     r"|secret\.use:[A-Za-z_][A-Za-z0-9_\-]*@\S+"
     r"|tool\.invoke:[A-Za-z0-9_\-.]+/(?:[A-Za-z0-9_\-.]+|\*)"
-    r"|dev\.(?:camera|microphone|speaker|screen|bluetooth|location|notify|clipboard\.read|clipboard\.write)(?::all)?)$"
+    r"|dev\.(?:camera|microphone|speaker|screen|bluetooth|location|notify|clipboard\.read|clipboard\.write)(?::all)?)\Z"
 )
 
 FINGERPRINT_FIELDS = ("name", "title", "description", "inputSchema", "outputSchema", "annotations")
@@ -132,6 +132,8 @@ def validate_manifest_schema(obj: Any) -> tuple[list[str], dict[str, list[str]],
     for req in ("manifestVersion", "server", "permissions"):
         if req not in obj:
             raise ManifestValidationError(f"清单缺少必填字段: {req}")
+    if "$schema" in obj and not isinstance(obj["$schema"], str):
+        raise ManifestValidationError("$schema 必须是字符串")
     if obj["manifestVersion"] != "0.1":
         raise ManifestValidationError(f"不支持的 manifestVersion: {obj['manifestVersion']!r}")
 
@@ -257,6 +259,48 @@ def tool_fingerprint(tool_def: dict[str, Any]) -> str:
     return f"sha256:{digest}"
 
 
+def _norm_realpath_if_exists(p: str, windows: bool) -> str | None:
+    """Return normalized realpath when p (or a symlink at p) exists on disk, else None."""
+    if not (os.path.lexists(p) or os.path.exists(p)):
+        return None
+    rp = os.path.realpath(p).replace("\\", "/")
+    if windows:
+        rp = rp.casefold()
+    return rp.rstrip("/") or "/"
+
+
+def _find_symlink_widened_atoms(
+    old_atom_texts: list[str],
+    new_atom_texts: list[str],
+    vars_map: dict[str, str],
+    windows: bool = False,
+) -> list[str]:
+    """Detect fs.*/proc.exec atoms whose realpath escapes the realpaths covered by old_atom_texts."""
+    old_parsed = [scope.parse_atom(t, vars_map, windows) for t in old_atom_texts]
+    widened: list[str] = []
+    for txt in new_atom_texts:
+        pa = scope.parse_atom(txt, vars_map, windows)
+        cat, act, s = pa
+        if cat != "fs" and not (cat == "proc" and act == "exec"):
+            continue
+        lex_p, rec = s
+        real_p = _norm_realpath_if_exists(lex_p, windows)
+        if real_p is None or real_p == lex_p:
+            continue
+        covered = False
+        for o_cat, o_act, o_s in old_parsed:
+            if (o_cat, o_act) != (cat, act):
+                continue
+            o_lex, o_rec = o_s
+            o_real = _norm_realpath_if_exists(o_lex, windows) or o_lex
+            if scope.path_le((real_p, rec), (o_real, o_rec)):
+                covered = True
+                break
+        if not covered and txt not in widened:
+            widened.append(txt)
+    return widened
+
+
 def compute_approval_diff(loaded: LoadedManifest, existing_record: dict[str, Any] | None, windows: bool = False) -> dict[str, Any]:
     """Compare a newly loaded manifest against the stored approval record."""
     if existing_record is None:
@@ -275,6 +319,31 @@ def compute_approval_diff(loaded: LoadedManifest, existing_record: dict[str, Any
     old_flat, _ = grading.load_manifest(old_manifest)
     new_flat, _ = grading.load_manifest(loaded.raw)
     diff = scope.compare_manifests(old_flat, new_flat, loaded.vars, windows=windows)
+
+    # Guard against symlink semantic expansion (e.g., /safe/link -> /etc under old /safe/**)
+    old_proc_texts = list(old_flat.get("permissions", [])) + [
+        a for lst in (old_flat.get("tools") or {}).values() for a in lst
+    ]
+    new_proc_texts = list(new_flat.get("permissions", [])) + [
+        a for lst in (new_flat.get("tools") or {}).values() for a in lst
+    ]
+    sym_proc = _find_symlink_widened_atoms(old_proc_texts, new_proc_texts, loaded.vars, windows=windows)
+    for txt in sym_proc:
+        if txt not in diff["进程级新增"]:
+            diff["进程级新增"].append(txt)
+    for tname in set(old_flat.get("tools") or {}) & set(new_flat.get("tools") or {}):
+        old_t = list(old_flat.get("permissions", [])) + list(old_flat["tools"][tname])
+        new_t = list(new_flat.get("permissions", [])) + list(new_flat["tools"][tname])
+        sym_t = _find_symlink_widened_atoms(old_t, new_t, loaded.vars, windows=windows)
+        if sym_t:
+            bucket = diff["工具级新增"].setdefault(tname, [])
+            for txt in sym_t:
+                if txt not in bucket:
+                    bucket.append(txt)
+    if sym_proc or any(diff["工具级新增"].values()):
+        if not diff["verdict"].startswith("放宽"):
+            diff["verdict"] = "放宽：需重新审批（路径含跨边界符号链接）"
+
     version_changed = existing_record.get("version") != loaded.version
     old_int = existing_record.get("integrity")
     integrity_changed = bool(old_int or loaded.integrity) and (old_int != loaded.integrity)

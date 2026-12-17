@@ -101,7 +101,7 @@ def atom_layer_states(
 
         if not use_srt:
             proxy = "—"
-        elif is_any or kind == "net" or wide_srt:
+        elif is_any or kind == "net" or wide_srt or grading.srt_host_blocker(host, lang=lang):
             proxy = st_tightened
         elif act == "connect":
             proxy = "exact (TCP), tightened (UDP)" if en else "TCP 精确，UDP 收紧"
@@ -229,14 +229,14 @@ def atom_layer_states(
         gateway = st_un
         sandbox = st_un
         client = st_relaxed
-        if _is_anyhost(host):
+        if _is_anyhost(host) or host[0] == "net":
             proxy = st_un if use_srt else "—"
         elif use_srt:
-            proxy = st_exact
+            proxy = st_tightened if grading.srt_host_blocker(host, lang=lang) else st_exact
         else:
             proxy = "—"
         overall, note = grading.enforceability(atom, use_srt=use_srt, abi=abi_eff, lang=lang)
-        by = "proxy" if overall == st_exact else "none"
+        by = "proxy" if overall in (st_exact, st_tightened) and use_srt else "none"
         return {
             "gateway": gateway,
             "sandbox": sandbox,
@@ -364,8 +364,16 @@ def generate_report(
     atoms_report: list[dict[str, Any]] = []
     summary_counts = {state: 0 for state in summary_keys}
 
+    status_overrides = getattr(compiled, "atom_status_overrides", None) or {}
     for idx, (txt, pa) in enumerate(zip(loaded.process_atom_texts, loaded.process_atoms)):
         states = atom_layer_states(pa, use_srt=use_srt, abi=effective_abi, platform_name=platform_name, lang=lang)
+        if txt in status_overrides:
+            ov_st, ov_note = status_overrides[txt]
+            states["overall"] = ov_st
+            states["note"] = ov_note
+            if use_srt and pa[0] == "secret":
+                states["proxy"] = ov_st
+                states["by"] = "proxy"
         entry: dict[str, Any] = {
             "atom": txt,
             "scope": atom_scopes[idx],

@@ -42,6 +42,101 @@ class TestScopeAndGrading(unittest.TestCase):
         st, _ = grading.enforceability(a_use_any, use_srt=False, abi=8)
         self.assertEqual(st, "不能")
 
+    def test_single_host_cidr_antisymmetry_and_ipv6_bracket_validation(self):
+        # /32 and /128 canonicalize to single 'ip', restoring antisymmetry (Prop 1)
+        ip4 = scope.parse_atom("net.http:10.0.0.1", self.vars)
+        cidr32 = scope.parse_atom("net.http:10.0.0.1/32", self.vars)
+        self.assertEqual(ip4, cidr32)
+        self.assertEqual(ip4[2][0][0], "ip")
+
+        ip6 = scope.parse_atom("net.http:[2001:db8::1]", self.vars)
+        cidr128 = scope.parse_atom("net.http:[2001:db8::1/128]", self.vars)
+        self.assertEqual(ip6, cidr128)
+        self.assertEqual(ip6[2][0][0], "ip")
+
+        # Malformed IPv6 bracket suffixes and missing connect ports must raise ValueError
+        for bad in (
+            "net.connect:[::1]junk",
+            "net.http:[::1]junk",
+            "net.connect:[::1]",
+            "net.http:[::1]:",
+            "net.http:[::1",
+        ):
+            with self.assertRaises(ValueError, msg=bad):
+                scope.parse_atom(bad, self.vars)
+
+        ok_v6 = scope.parse_atom("net.connect:[2001:db8::1]:8443", self.vars)
+        self.assertEqual(ok_v6[2][1], [(8443, 8443)])
+
+    def test_versioned_interpreters_and_env_graded_l4_and_schema_newline_guards(self):
+        for bin_path in (
+            "/usr/bin/python3",
+            "/usr/bin/python3.11",
+            "/usr/bin/python3.14",
+            "/usr/bin/nodejs",
+            "/usr/bin/node22",
+            "/usr/bin/env",
+            "/usr/bin/perl5.36",
+            "/usr/bin/ruby3.2",
+            "/usr/bin/php8.3",
+            "/usr/bin/lua5.4",
+        ):
+            lv, _, _ = grading.grade_atom(scope.parse_atom(f"proc.exec:{bin_path}", self.vars), self.vars)
+            self.assertEqual(lv, grading.L4, msg=bin_path)
+
+        # Non-interpreter binary stays L2
+        lv_git, _, _ = grading.grade_atom(scope.parse_atom("proc.exec:/usr/bin/git", self.vars), self.vars)
+        self.assertEqual(lv_git, grading.L2)
+
+        # $schema must be string and trailing newlines in atoms must be rejected
+        with self.assertRaises(manifest.ManifestValidationError):
+            manifest.load_and_validate_manifest(
+                {"$schema": 123, "manifestVersion": "0.1", "server": {"name": "a", "version": "1.0"}, "permissions": []},
+                self.vars,
+            )
+        for bad_atom in ("dev.camera\n", "env.read:LANG\n"):
+            with self.assertRaises(manifest.ManifestValidationError, msg=bad_atom):
+                manifest.load_and_validate_manifest(
+                    {"manifestVersion": "0.1", "server": {"name": "a", "version": "1.0"}, "permissions": [bad_atom]},
+                    self.vars,
+                )
+
+    def test_symlink_semantic_expansion_blocks_tighten_auto_approval(self):
+        from unittest import mock
+
+        m_old = {
+            "manifestVersion": "0.1",
+            "server": {"name": "sym", "version": "1.0.0"},
+            "permissions": ["fs.read:/safe/**"],
+        }
+        m_new = {
+            "manifestVersion": "0.1",
+            "server": {"name": "sym", "version": "1.0.1"},
+            "permissions": ["fs.read:/safe/link/**"],
+        }
+        lm_old = manifest.load_and_validate_manifest(m_old, self.vars)
+        lm_new = manifest.load_and_validate_manifest(m_new, self.vars)
+        rec = {
+            "manifest": m_old,
+            "version": "1.0.0",
+            "integrity": None,
+            "approved_atoms": lm_old.server_atom_texts,
+            "approved_tools": {},
+        }
+
+        def fake_lexists(p):
+            return p in ("/safe", "/safe/link")
+
+        def fake_realpath(p):
+            return "/etc" if p == "/safe/link" else p
+
+        with mock.patch("os.path.lexists", side_effect=fake_lexists), \
+             mock.patch("os.path.realpath", side_effect=fake_realpath):
+            status = manifest.compute_approval_diff(lm_new, rec)
+        self.assertTrue(status["needs_approval"])
+        self.assertEqual(status["kind"], "widened")
+        self.assertIn("fs.read:/safe/link/**", status["diff"]["进程级新增"])
+
 
 class TestManifestAndState(unittest.TestCase):
     def setUp(self):

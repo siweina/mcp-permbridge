@@ -83,8 +83,9 @@ def norm_host(h):
         return ("ip", ipaddress.ip_network(ipaddress.ip_address(h)))
     except ValueError:
         pass
-    try:                                  # 地址段（CIDR）
-        return ("net", ipaddress.ip_network(h, strict=True))
+    try:                                  # 地址段（CIDR）；/32 与 /128 单主机 CIDR 规范化为 ip，保持反对称性
+        net = ipaddress.ip_network(h, strict=True)
+        return ("ip" if net.prefixlen == net.max_prefixlen else "net", net)
     except ValueError:
         pass
     if "*" in h:
@@ -127,9 +128,17 @@ def ports_le(a, b):
     return all(any(blo <= lo and hi <= bhi for blo, bhi in b) for lo, hi in a)
 
 def split_hostport(s, need_port):
-    if s.startswith("["):                     # [IPv6]:port
+    if s.startswith("["):                     # [IPv6] 或 [IPv6]:port
+        if "]" not in s:
+            raise ValueError("IPv6 地址缺少闭合方括号: " + s)
         h, _, rest = s[1:].partition("]")
-        return h, (rest[1:] if rest.startswith(":") else None)
+        if rest == "":
+            if need_port:
+                raise ValueError("net.connect 必须写端口: " + s)
+            return h, None
+        if not rest.startswith(":") or len(rest) == 1:
+            raise ValueError("IPv6 地址方括号后只允许 :端口: " + s)
+        return h, rest[1:]
     if s.count(":") == 1:
         h, p = s.split(":")
         return h, p

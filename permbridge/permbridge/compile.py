@@ -31,6 +31,7 @@ class CompiledPlan:
     atom_compiled_details: list[dict[str, Any]]
     layers: list[str]
     srt_standalone_config: dict[str, Any] | None = None
+    atom_status_overrides: dict[str, tuple[str, str]] | None = None
 
 
 def detect_capabilities(max_abi: int | None = None) -> dict[str, Any]:
@@ -113,6 +114,24 @@ def _compile_client_configs(loaded: manifest.LoadedManifest, env_allow: list[str
             allow_tools.append(tname)
 
     sanitized_srv = loaded.server_name.replace(".", "_").replace(" ", "_")
+
+    if not loaded.has_tools_section:
+        note = "Manifest omits tools section; enumerate tools from tools/list before restricting client allowlists"
+        return {
+            "claude_code": {
+                "note": note,
+                "permissions": {"allow": [], "ask": [], "deny": []},
+            },
+            "codex": {
+                "note": note,
+                "tools": {},
+                "env_vars": list(env_allow),
+            },
+            "antigravity": {
+                "note": note,
+                "rules": {},
+            },
+        }
 
     # Explicitly enumerate every declared tool; NEVER emit wildcards (*)
     claude_code = {
@@ -225,30 +244,47 @@ def compile_manifest(
     eff_abi = capabilities.get("effective_abi")
     abi_for_grading = eff_abi if eff_abi is not None else 0
 
+    srt_available = capabilities.get("srt_available", True)
+    srt_unavailable_fallback = False
     needs_srt = grading.plan_backend(loaded.process_atoms)
     if force_srt is not None:
         use_srt = bool(force_srt)
+        if use_srt and not srt_available:
+            raise CompileError(
+                "srt outbound proxy was explicitly requested (--force-srt), but the 'srt' binary is not available on this host."
+                if en else
+                "已显式要求启用 srt 出站代理，但当前宿主机未检测到 srt 可执行文件。"
+            )
         if en:
             backend_reason = "Explicitly enabled srt outbound proxy" if use_srt else "Explicitly disabled srt outbound proxy"
         else:
             backend_reason = "显式指定启用 srt 出站代理" if use_srt else "显式指定不经过 srt 出站代理"
     else:
-        use_srt = needs_srt
-        if use_srt:
-            triggers = [
-                txt for txt, pa in zip(loaded.process_atom_texts, loaded.process_atoms)
-                if grading._needs_proxy(pa)
-            ]
-            if en:
-                backend_reason = f"{', '.join(triggers)} require(s) the srt outbound proxy"
-            else:
-                backend_reason = f"{'、'.join(triggers)} 需要出站代理"
-        else:
+        if needs_srt and not srt_available:
+            use_srt = False
+            srt_unavailable_fallback = True
             backend_reason = (
-                "No hostname-scoped network rules or host-bound credentials; srt outbound proxy not required"
+                "Hostname/credential rules require srt, but 'srt' is unavailable on this host; falling back to local Landlock (degraded)"
                 if en else
-                "无按主机名网络规则或指定主机凭据，不需要出站代理"
+                "清单含按主机名联网或凭据代填规则，但本机未安装 srt，已降级为仅使用本地 Landlock（部分权限降级）"
             )
+        else:
+            use_srt = needs_srt
+            if use_srt:
+                triggers = [
+                    txt for txt, pa in zip(loaded.process_atom_texts, loaded.process_atoms)
+                    if grading._needs_proxy(pa)
+                ]
+                if en:
+                    backend_reason = f"{', '.join(triggers)} require(s) the srt outbound proxy"
+                else:
+                    backend_reason = f"{'、'.join(triggers)} 需要出站代理"
+            else:
+                backend_reason = (
+                    "No hostname-scoped network rules or host-bound credentials; srt outbound proxy not required"
+                    if en else
+                    "无按主机名网络规则或指定主机凭据，不需要出站代理"
+                )
 
     # Parse process atoms into Landlock, srt, and seccomp directives
     fs_read: list[str] = []
@@ -276,6 +312,7 @@ def compile_manifest(
     has_single_file_write_new = False
     has_single_file_delete = False
     has_wildcard_secret = False
+    has_cidr_secret = False
     net_egress_atoms: list[tuple[tuple[str, Any], list[tuple[int, int]]]] = []
     concrete_secrets: list[tuple[str, tuple[str, Any], str]] = []
 
@@ -286,6 +323,14 @@ def compile_manifest(
         cat, act, s = atom
         if cat == "fs":
             p, rec = s
+            if os.path.islink(p):
+                real_p = os.path.realpath(p)
+                raise CompileError(
+                    f"Filesystem permission path '{p}' is a symlink resolving to '{real_p}'; "
+                    "declare canonical realpaths in manifests to prevent symlink-based scope expansion."
+                    if en else
+                    f"文件权限路径 '{p}' 是指向 '{real_p}' 的符号链接；请在清单中声明规范真实路径，避免符号链接导致权限扩张。"
+                )
             if act == "read":
                 if rec or os.path.isdir(p):
                     _unique_append(fs_read, p)
@@ -352,6 +397,8 @@ def compile_manifest(
             hstr = _host_to_srt_str(host)
             if grading._is_anyhost(host):
                 has_wildcard_secret = True
+            elif host[0] == "net":
+                has_cidr_secret = True
             else:
                 concrete_secrets.append((name, host, hstr or str(host[1])))
                 if use_srt and hstr is not None:
@@ -532,15 +579,28 @@ def compile_manifest(
             if en else
             "检测到 Node.js 服务器且启用了 srt：启动器将自动注入 NODE_USE_ENV_PROXY=1 以使请求走代理。"
         )
+    if srt_unavailable_fallback:
+        warnings.append(
+            "srt binary not found on host: falling back to local Landlock without hostname egress proxy or credential injection."
+            if en else
+            "本机未检测到 srt 可执行文件：已降级为本地 Landlock，无法按域名过滤出站或代填凭据。"
+        )
     if has_wildcard_secret:
         warnings.append(
             "secret.use with wildcard host '@*' cannot be injected by srt; the server process can read the plaintext secret."
             if en else
             "secret.use 使用通配主机 @* 时无法由 srt 代填凭据，在 srt 模式下服务器能看到凭据原文。"
         )
+    if has_cidr_secret:
+        warnings.append(
+            "secret.use with CIDR host cannot be injected by srt; declare concrete hostnames or single IPs instead."
+            if en else
+            "secret.use 使用 CIDR 地址段时无法由 srt 代填凭据，请改用具体主机名或单个 IP。"
+        )
 
     # Three-tier validation & warnings for concrete secret.use targets
     has_https_capable_secret = False
+    port80_only_secrets: set[tuple[str, tuple[str, Any]]] = set()
     for sec_name, sec_host, sec_hstr in concrete_secrets:
         covering_ranges: list[tuple[int, int]] = []
         for net_host, port_ranges in net_egress_atoms:
@@ -557,6 +617,7 @@ def compile_manifest(
                 "srt 要求代填凭据的目标主机必须在允许列表里，否则会拒绝配置。"
             )
         if all(lo == 80 and hi == 80 for lo, hi in covering_ranges):
+            port80_only_secrets.add((sec_name, sec_host))
             warnings.append(
                 f"secret.use:{sec_name}@{sec_hstr} is covered only on port 80 (plaintext HTTP); credential will not be injected (srt injects over HTTPS only and permbridge keeps allowPlaintextInject disabled)."
                 if en else
@@ -599,8 +660,18 @@ def compile_manifest(
 
     # Per-atom compiled details
     atom_compiled_details: list[dict[str, Any]] = []
+    atom_status_overrides: dict[str, tuple[str, str]] = {}
+    st_tightened = "tightened" if en else "收紧"
     for txt, pa, origin in loaded.atom_origins:
         st, why = grading.enforceability(pa, use_srt=use_srt, abi=abi_for_grading, lang=lang)
+        if use_srt and pa[0] == "secret" and pa[2] in port80_only_secrets:
+            st = st_tightened
+            why = (
+                "Target host is covered only on port 80 (plaintext HTTP); srt injects credentials over HTTPS only so credential injection will not occur"
+                if en else
+                "目标主机仅放行 80 端口（明文 HTTP），srt 仅在 HTTPS 连接中代填凭据，该凭据不会被注入"
+            )
+            atom_status_overrides[txt] = (st, why)
         atom_compiled_details.append({
             "atom": txt,
             "scope": origin,
@@ -636,6 +707,7 @@ def compile_manifest(
         atom_compiled_details=atom_compiled_details,
         layers=layers,
         srt_standalone_config=srt_standalone_config,
+        atom_status_overrides=atom_status_overrides,
     )
 
 
