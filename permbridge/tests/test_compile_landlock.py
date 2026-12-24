@@ -1035,6 +1035,77 @@ class TestCompiler(unittest.TestCase):
             with self.assertRaises(pb_compile.CompileError):
                 pb_compile.compile_manifest(lm_sym, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8, lang="en")
 
+    def test_cross_module_port_equivalence_consistency(self):
+        from permbridge import grading, report
+
+        vars_map = {"WORKSPACE": "/home/lab/ws", "SERVER_DIR": "/opt/mcp/srv", "TMP": "/tmp", "HOME": "/home/lab"}
+
+        # 1. Non-srt CIDR all-port split MUST match L3, tcp_connect_all, report, and Layer C 'ask' policy
+        cidr_variants = (
+            "net.connect:10.0.0.0/8:*",
+            "net.connect:10.0.0.0/8:1-65535",
+            "net.connect:10.0.0.0/8:1-1000,1001-65535",
+            "net.connect:10.0.0.0/8:30000-65535,1-30000",
+        )
+        baseline_sig = None
+        for atom_text in cidr_variants:
+            raw = {
+                "manifestVersion": "0.1",
+                "server": {"name": "cidr-eq", "version": "1.0.0"},
+                "permissions": [],
+                "tools": {"scan": [atom_text]},
+            }
+            lm = manifest.load_and_validate_manifest(raw, vars_map)
+            items, _ = grading.grade_manifest(lm.process_atoms, vars_map)
+            self.assertEqual(items[0][1], grading.L3, msg=atom_text)
+            plan = pb_compile.compile_manifest(lm, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8, lang="en")
+            rep = report.generate_report(lm, plan, lang="en")
+            self.assertFalse(plan.use_srt)
+            self.assertTrue(plan.landlock_config["tcp_connect_all"])
+            self.assertEqual(plan.client_configs["claude_code"]["permissions"]["ask"], ["mcp__cidr-eq__scan"])
+            self.assertEqual(plan.client_configs["claude_code"]["permissions"]["allow"], [])
+            self.assertEqual(plan.client_configs["codex"]["tools"]["scan"]["approval_mode"], "ask")
+            sig = (
+                items[0][1],
+                plan.use_srt,
+                plan.landlock_config["tcp_connect_all"],
+                plan.client_configs["claude_code"],
+                plan.client_configs["codex"],
+                rep["atoms"][0]["overall"],
+            )
+            if baseline_sig is None:
+                baseline_sig = sig
+            else:
+                self.assertEqual(sig, baseline_sig, msg=atom_text)
+
+        # 2. Hostname (srt) split all-port variants BOTH grade L3 and BOTH fail closed on wide ports
+        for host_atom in ("net.connect:example.com:1-65535", "net.connect:example.com:1-1000,1001-65535"):
+            raw_h = {
+                "manifestVersion": "0.1",
+                "server": {"name": "host-eq", "version": "1.0.0"},
+                "permissions": [host_atom],
+            }
+            lm_h = manifest.load_and_validate_manifest(raw_h, vars_map)
+            self.assertEqual(grading.grade_atom(lm_h.process_atoms[0], vars_map)[0], grading.L3, msg=host_atom)
+            with self.assertRaises(pb_compile.CompileError, msg=host_atom):
+                pb_compile.compile_manifest(lm_h, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8, lang="en")
+
+        # 3. Reordered HTTP ports produce identical grading, compile plan, Layer C, and report
+        http_sigs = []
+        for http_atom in ("net.http:api.example.com:80,443", "net.http:api.example.com:443,80"):
+            raw_p = {
+                "manifestVersion": "0.1",
+                "server": {"name": "http-eq", "version": "1.0.0"},
+                "permissions": [],
+                "tools": {"get": [http_atom]},
+            }
+            lm_p = manifest.load_and_validate_manifest(raw_p, vars_map)
+            lv = grading.grade_atom(lm_p.process_atoms[0], vars_map)[0]
+            plan_p = pb_compile.compile_manifest(lm_p, ["python3", "s.py"], "/var/lib/permbridge", self.caps_v8, lang="en")
+            rep_p = report.generate_report(lm_p, plan_p, lang="en")
+            http_sigs.append((lv, plan_p.use_srt, plan_p.client_configs["claude_code"], plan_p.client_configs["codex"], rep_p["atoms"][0]["overall"]))
+        self.assertEqual(http_sigs[0], http_sigs[1])
+
 
 if __name__ == "__main__":
     unittest.main()

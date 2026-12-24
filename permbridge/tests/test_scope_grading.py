@@ -137,6 +137,63 @@ class TestScopeAndGrading(unittest.TestCase):
         self.assertEqual(status["kind"], "widened")
         self.assertIn("fs.read:/safe/link/**", status["diff"]["进程级新增"])
 
+    def test_port_interval_canonicalization_and_semantic_equivalence(self):
+        # 1. Reordered ports canonicalize to identical sorted tuples (restoring Prop 1 antisymmetry)
+        a_443_80 = scope.parse_atom("net.connect:example.com:443,80", self.vars)
+        a_80_443 = scope.parse_atom("net.connect:example.com:80,443", self.vars)
+        self.assertEqual(a_443_80, a_80_443)
+        self.assertEqual(a_443_80[2][1], [(80, 80), (443, 443)])
+        self.assertTrue(scope.atom_le(a_443_80, a_80_443))
+        self.assertTrue(scope.atom_le(a_80_443, a_443_80))
+
+        # 2. Adjacent/overlapping port splits canonicalize identically and preserve L3 risk invariance
+        all_forms = (
+            "net.connect:example.com:*",
+            "net.connect:example.com:1-65535",
+            "net.connect:example.com:1-1000,1001-65535",
+            "net.connect:example.com:2000-65535,1-2500",
+        )
+        parsed_all = [scope.parse_atom(x, self.vars) for x in all_forms]
+        for pa in parsed_all:
+            self.assertEqual(pa, parsed_all[0])
+            self.assertEqual(pa[2][1], [scope.PORT_ALL])
+            lv, _, _ = grading.grade_atom(pa, self.vars)
+            self.assertEqual(lv, grading.L3, msg=pa)
+            self.assertTrue(scope.atom_le(pa, parsed_all[0]))
+            self.assertTrue(scope.atom_le(parsed_all[0], pa))
+
+        # 3. Partial adjacent/overlapping port intervals also merge canonically
+        p_adj = scope.parse_atom("net.connect:10.0.0.0/8:81,80,82-84,83-85", self.vars)
+        p_rng = scope.parse_atom("net.connect:10.0.0.0/8:80-85", self.vars)
+        self.assertEqual(p_adj, p_rng)
+        self.assertEqual(grading.grade_atom(p_adj, self.vars)[0], grading.L2)
+        self.assertTrue(scope.ports_le([(80, 85)], [(80, 81), (82, 85)]))
+        self.assertTrue(scope.ports_le([(1, 65535)], [(1, 1000), (1001, 65535)]))
+
+        # 4. Equivalent port representations produce 'unchanged' approval diff (no spurious widening)
+        m_old = {
+            "manifestVersion": "0.1",
+            "server": {"name": "ports-eq", "version": "1.0.0"},
+            "permissions": ["net.connect:10.0.0.0/8:1-65535", "net.http:api.example.com:80,443"],
+        }
+        m_new = {
+            "manifestVersion": "0.1",
+            "server": {"name": "ports-eq", "version": "1.0.1"},
+            "permissions": ["net.connect:10.0.0.0/8:1-1000,1001-65535", "net.http:api.example.com:443,80"],
+        }
+        lm_old = manifest.load_and_validate_manifest(m_old, self.vars)
+        lm_new = manifest.load_and_validate_manifest(m_new, self.vars)
+        rec = {
+            "manifest": m_old,
+            "version": "1.0.0",
+            "integrity": None,
+            "approved_atoms": lm_old.server_atom_texts,
+            "approved_tools": {},
+        }
+        diff_st = manifest.compute_approval_diff(lm_new, rec)
+        self.assertFalse(diff_st["needs_approval"])
+        self.assertEqual(diff_st["kind"], "unchanged")
+
 
 class TestManifestAndState(unittest.TestCase):
     def setUp(self):

@@ -121,11 +121,12 @@ def parse_ports(s):
     for lo, hi in out:
         if not (1 <= lo <= hi <= 65535):
             raise ValueError("端口越界: " + s)
-    return out
+    return merge_port_ranges(out)
 
 def ports_le(a, b):
-    # a 的每个区间都要落在 b 的某一个区间里（保守）
-    return all(any(blo <= lo and hi <= bhi for blo, bhi in b) for lo, hi in a)
+    # 规范化（排序并合并重叠/相邻区间）后，a 的每个区间落在 b 的某个区间内即精确等价于端口集合包含
+    ca, cb = merge_port_ranges(a), merge_port_ranges(b)
+    return all(any(blo <= lo and hi <= bhi for blo, bhi in cb) for lo, hi in ca)
 
 def split_hostport(s, need_port):
     if s.startswith("["):                     # [IPv6] 或 [IPv6]:port

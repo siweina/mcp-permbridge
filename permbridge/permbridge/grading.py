@@ -132,7 +132,7 @@ def grade_atom(atom, vars, windows=False, lang="zh"):
         if _is_anyhost(host):
             tags.add("egress_broad")
             return L3, ("Can send data to arbitrary network destinations" if en else "可以把数据发到任意地址"), tags
-        if ports == [scope.PORT_ALL]:      # 放在 *.域名 之前判断，保证 主机:* ⊑ *.域名:* 时等级不倒挂
+        if scope.is_all_ports(ports):      # 放在 *.域名 之前判断，保证 主机:* ⊑ *.域名:* 时等级不倒挂
             if kind == "sub":
                 tags.add("egress_broad")
             return L3, ("Can connect to arbitrary ports on this destination" if en else "可以连接该地址的任意端口"), tags

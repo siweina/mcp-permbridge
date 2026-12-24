@@ -7,6 +7,19 @@ import ipaddress, posixpath
 PORT_ALL = (1, 65535)
 DEFAULT_HTTP_PORTS = [(80, 80), (443, 443)]
 
+def merge_port_ranges(port_ranges):
+    if not port_ranges:
+        return []
+    ordered = sorted((int(lo), int(hi)) for lo, hi in port_ranges)
+    merged = [ordered[0]]
+    for lo, hi in ordered[1:]:
+        prev_lo, prev_hi = merged[-1]
+        if lo <= prev_hi + 1:
+            merged[-1] = (prev_lo, max(prev_hi, hi))
+        else:
+            merged.append((lo, hi))
+    return merged
+
 # ---------- 路径 ----------
 def norm_path(p, vars, windows=False):
     if p == "workspace":
@@ -95,11 +108,11 @@ def parse_ports(s):
     for lo, hi in out:
         if not (1 <= lo <= hi <= 65535):
             raise ValueError("端口越界: " + s)
-    return out
+    return merge_port_ranges(out)
 
 def ports_le(a, b):
-    # a 的每个区间都要落在 b 的某一个区间里（保守）
-    return all(any(blo <= lo and hi <= bhi for blo, bhi in b) for lo, hi in a)
+    ca, cb = merge_port_ranges(a), merge_port_ranges(b)
+    return all(any(blo <= lo and hi <= bhi for blo, bhi in cb) for lo, hi in ca)
 
 def split_hostport(s, need_port):
     if s.startswith("["):                     # [IPv6]:port
